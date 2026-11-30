@@ -10,12 +10,12 @@ use App\Models\User;
 use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Facades\Queue;
 
-it('repeats the index import from its command block and resumes live output', function () {
+it('repeats the import from its command block and resumes live output', function (string $key, string $label) {
     Queue::fake();
     Process::fake();
     $admin = User::factory()->create(['is_admin' => true]);
     $run = app(CreateAdminProcessRunAction::class)->execute($admin, '2026-02-17');
-    $indexStep = $run->steps->firstWhere('key', 'import-indices');
+    $step = $run->steps->sole('key', $key);
     $run->steps()->update([
         'status' => AdminProcessStepStatusEnum::Completed,
         'attempts' => 1,
@@ -24,35 +24,38 @@ it('repeats the index import from its command block and resumes live output', fu
     ]);
     $run->update(['status' => AdminProcessRunStatusEnum::Completed, 'completed_at' => now()]);
     AdminProcessOutputChunk::factory()->create([
-        'admin_process_step_id' => $indexStep->id,
-        'output' => "Original index import.\n",
+        'admin_process_step_id' => $step->id,
+        'output' => "Original import.\n",
     ]);
     $this->actingAs($admin);
 
     $page = visit("/admin/process-runs/{$run->id}")
         ->assertSee('Daily processing is complete.')
-        ->assertSeeIn("#step-{$indexStep->id}", 'Import indices again')
+        ->assertSeeIn("#step-{$step->id}", $label)
         ->assertDontSee('Go to next step')
-        ->click("#step-{$indexStep->id} button:has-text('Show terminal output')")
-        ->assertSeeIn("#process-output-{$indexStep->id}", 'Original index import.');
+        ->click("#step-{$step->id} button:has-text('Show terminal output')")
+        ->assertSeeIn("#process-output-{$step->id}", 'Original import.');
 
     foreach ([2, 3] as $attempt) {
-        $page->click('Import indices again')
-            ->assertSeeIn("#step-{$indexStep->id}", 'Waiting for a queue worker')
-            ->assertDontSee('Import indices again');
+        $page->click($label)
+            ->assertSeeIn("#step-{$step->id}", 'Waiting for a queue worker')
+            ->assertDontSee($label);
 
-        (new RunAdminProcessStepJob($indexStep->fresh()))->handle(app(BuildDailyProcessStepsAction::class));
+        (new RunAdminProcessStepJob($step->fresh()))->handle(app(BuildDailyProcessStepsAction::class));
 
-        $page->assertSeeIn("#process-output-{$indexStep->id}", "--- Retry {$attempt} ---")
-            ->assertSeeIn("#process-output-{$indexStep->id}", 'Original index import.')
+        $page->assertSeeIn("#process-output-{$step->id}", "--- Retry {$attempt} ---")
+            ->assertSeeIn("#process-output-{$step->id}", 'Original import.')
             ->assertSee('Daily processing is complete.')
-            ->assertSeeIn("#step-{$indexStep->id}", 'Import indices again')
+            ->assertSeeIn("#step-{$step->id}", $label)
             ->assertDontSee('Go to next step')
             ->assertNoJavaScriptErrors();
     }
 
     Queue::assertPushed(RunAdminProcessStepJob::class, 2);
-});
+})->with([
+    'indices' => ['import-indices', 'Import indices again'],
+    'F&O membership' => ['import-fno-constituents', 'Import F&O membership again'],
+]);
 
 it('shows market cap and adjusted PE imports before marking ETFs', function () {
     $admin = User::factory()->create(['is_admin' => true]);
@@ -142,10 +145,7 @@ it('shows compact daily data progress and returns to the top', function () {
         ->assertNoJavaScriptErrors();
 
     $page->script('window.scrollTo(0, document.body.scrollHeight)');
-    $page->wait(0.2)
-        ->assertSee('Go to top')
+    $page->assertSee('Go to top')
         ->press('Go to top')
-        ->wait(1);
-
-    expect((int) $page->script('window.scrollY'))->toBeLessThan(5);
+        ->assertScript('window.scrollY < 5');
 });

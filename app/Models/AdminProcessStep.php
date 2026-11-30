@@ -48,6 +48,15 @@ class AdminProcessStep extends Model
         return $this->belongsTo(AdminProcessRun::class, 'admin_process_run_id');
     }
 
+    public function hasRunnableStatus(): bool
+    {
+        return match ($this->status) {
+            AdminProcessStepStatusEnum::Pending, AdminProcessStepStatusEnum::Failed => true,
+            AdminProcessStepStatusEnum::Completed => in_array($this->key, ['import-indices', 'import-fno-constituents'], true),
+            default => false,
+        };
+    }
+
     public function outputChunks(): HasMany
     {
         return $this->hasMany(AdminProcessOutputChunk::class)->orderBy('id');

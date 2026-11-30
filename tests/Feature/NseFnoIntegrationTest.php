@@ -25,8 +25,9 @@ use Inertia\Testing\AssertableInertia as Assert;
 it('offers F&O uploads on the existing NSE Files page and stores a dated CSV', function () {
     Storage::fake('local');
     $admin = User::factory()->create(['is_admin' => true]);
-    $this->actingAs($admin)->get('/admin/nse-files/create')->assertSuccessful()
+    $this->actingAs($admin)->get('/admin/nse-files/create?date=2026-10-30')->assertSuccessful()
         ->assertInertia(fn (Assert $page) => $page->component('Admin/NseFiles/Create')
+            ->where('selectedDate', '2026-10-30')
             ->where('fileNames', fn ($options) => collect($options)->contains(fn ($option) => $option['id'] === 'fno' && $option['name'] === 'F&O membership')));
 
     $csv = "TradDt,FinInstrmTp,TckrSymb,XpryDt\n".str_repeat("2026-10-30,STF,MEMBER,2026-11-24\n", 210000);
@@ -38,11 +39,60 @@ it('offers F&O uploads on the existing NSE Files page and stores a dated CSV', f
 
     $saved = Storage::get('uploads/2026-10-30/fno.csv');
     expect($saved)->toBe($csv);
+    foreach ([
+        '2026-11-02,STF,MEMBER,2026-11-24',
+        "2026-10-28,STF,MEMBER,2026-11-24\n2026-10-29,IDF,NIFTY,2026-11-24",
+    ] as $rows) {
+        $this->post('/admin/nse-files', [
+            'filename' => 'fno', 'date' => '2026-10-30',
+            'file' => UploadedFile::fake()->createWithContent('wrong-date.csv', "TradDt,FinInstrmTp,TckrSymb,XpryDt\n{$rows}\n"),
+        ])->assertSessionHasErrors('file');
+        expect(Storage::get('uploads/2026-10-30/fno.csv'))->toBe($saved);
+    }
+});
+
+it('applies an earlier F&O upload and then re-marks that date with the final upload', function () {
+    Storage::fake('local');
+    $this->actingAs(User::factory()->create(['is_admin' => true]));
+    $date = '2026-10-30';
+    $previous = createBacktestPriceRow('PREVIOUS', $date, ['t_percent' => -1, 'is_nifty_50' => true]);
+    $added = createBacktestPriceRow('ADDED', $date, ['t_percent' => 1]);
+    $sourcePrice = createBacktestPriceRow('PREVIOUS', '2026-10-29', ['is_nifty_fno' => true]);
+    $header = "TradDt,FinInstrmTp,TckrSymb,XpryDt\n";
+
     $this->post('/admin/nse-files', [
-        'filename' => 'fno', 'date' => '2026-10-30',
-        'file' => UploadedFile::fake()->createWithContent('wrong-date.csv', "TradDt,FinInstrmTp,TckrSymb,XpryDt\n2026-10-29,STF,MEMBER,2026-11-24\n"),
-    ])->assertSessionHasErrors('file');
-    expect(Storage::get('uploads/2026-10-30/fno.csv'))->toBe($saved);
+        'filename' => 'fno', 'date' => $date,
+        'file' => UploadedFile::fake()->createWithContent('earlier.csv', $header."2026-10-29,STF,PREVIOUS,2026-11-24\n"),
+    ])->assertSessionHasNoErrors()->assertSessionHas('success', fn ($message) => str_contains($message, 'Provisional F&O file dated 2026-10-29 uploaded for 2026-10-30'));
+    $this->get("/admin/nse-files?date={$date}")->assertInertia(fn (Assert $page) => $page
+        ->where('selectedDate', $date)->where('files', ["uploads/{$date}/fno.csv"]));
+    Storage::assertMissing('uploads/2026-10-29/fno.csv');
+
+    $this->artisan('backtest:import-fno-constituents', ['--date' => $date])->assertSuccessful();
+    expect($previous->fresh()->is_nifty_fno)->toBeTrue()
+        ->and($added->fresh()->is_nifty_fno)->toBeFalse()
+        ->and(MarketHeartbeat::count())->toBe(0);
+    $this->artisan('backtest:calculate-market-heartbeat', ['--date' => $date])->assertSuccessful();
+    $fnoHeartbeat = MarketHeartbeat::where('index', 'nifty-fno')->sole();
+    $otherHeartbeat = MarketHeartbeat::where('index', 'nifty-50')->sole();
+    expect($fnoHeartbeat->declines)->toBe(1);
+
+    $this->post('/admin/nse-files', [
+        'filename' => 'fno', 'date' => $date,
+        'file' => UploadedFile::fake()->createWithContent('final.csv', $header."{$date},STO,ADDED,2026-11-24\n"),
+    ])->assertSessionHasNoErrors();
+    expect($previous->fresh()->is_nifty_fno)->toBeTrue()
+        ->and($added->fresh()->is_nifty_fno)->toBeFalse();
+
+    $this->artisan('backtest:import-fno-constituents', ['--date' => $date])
+        ->expectsOutputToContain("Using the F&O file dated {$date}")->assertSuccessful();
+    expect($previous->fresh()->is_nifty_fno)->toBeFalse()
+        ->and($added->fresh()->is_nifty_fno)->toBeTrue()
+        ->and($sourcePrice->fresh()->is_nifty_fno)->toBeTrue()
+        ->and(BacktestNseIndexConstituent::where('index', 'nifty_fno')->sole()->symbol)->toBe('ADDED')
+        ->and($fnoHeartbeat->fresh()->advances)->toBe(1)
+        ->and($fnoHeartbeat->fresh()->declines)->toBe(0)
+        ->and($otherHeartbeat->fresh()->getAttributes())->toBe($otherHeartbeat->getAttributes());
 });
 
 it('rejects ZIP uploads and ZIP contents renamed as CSV without replacing a saved file', function () {

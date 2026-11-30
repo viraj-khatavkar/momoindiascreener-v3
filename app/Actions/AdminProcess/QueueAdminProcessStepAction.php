@@ -21,13 +21,7 @@ class QueueAdminProcessStepAction
                 ->lockForUpdate()
                 ->findOrFail($step->id);
 
-            $isIndexReimport = $lockedStep->key === 'import-indices'
-                && $lockedStep->status === AdminProcessStepStatusEnum::Completed;
-
-            if (! $isIndexReimport && ! in_array($lockedStep->status, [
-                AdminProcessStepStatusEnum::Pending,
-                AdminProcessStepStatusEnum::Failed,
-            ], true)) {
+            if (! $lockedStep->hasRunnableStatus()) {
                 throw ValidationException::withMessages([
                     'step' => 'This step cannot be added to the queue in its current state.',
                 ]);

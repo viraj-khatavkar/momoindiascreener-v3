@@ -11,6 +11,12 @@
                 {{ backtest.name }}
             </PageHeader>
             <div class="flex flex-wrap items-center gap-3">
+                <Link
+                    href="/backtests/methodology"
+                    class="rounded-sm py-2 text-sm font-semibold text-purple-700 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-purple-700"
+                >
+                    Backtest methodology
+                </Link>
                 <span v-if="readOnly" class="rounded-full bg-purple-50 px-2.5 py-1 text-xs font-medium text-purple-700">Example backtest</span>
                 <span :class="statusBadgeClass(backtest.status)" class="rounded-full px-2.5 py-0.5 text-xs font-medium capitalize">
                     {{ backtest.status }}
@@ -1150,7 +1156,7 @@
 </template>
 
 <script setup lang="ts">
-import { Deferred, Head, router, useForm, usePage } from '@inertiajs/vue3';
+import { Deferred, Head, Link, router, useForm, usePage } from '@inertiajs/vue3';
 import { PlayIcon } from '@heroicons/vue/20/solid';
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
 import PageHeader from '@/Components/PageHeader.vue';

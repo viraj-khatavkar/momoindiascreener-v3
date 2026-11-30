@@ -17,15 +17,17 @@
                 <TextInput
                     v-model="form.date"
                     type="date"
-                    label="Date"
+                    :label="form.filename === 'fno' ? 'Process date' : 'Date'"
                     name="date"
                     :error="form.errors.date"
                 />
                 <div class="mt-6">
                     <p v-if="form.filename === 'fno'" class="mb-3 text-sm text-gray-600">
-                        Download F&O – UDiFF Common Bhavcopy Final for the selected date from
+                        Upload the CSV extracted from the F&O – UDiFF Common Bhavcopy Final on
                         <a href="https://www.nseindia.in/all-reports-derivatives" target="_blank" rel="noopener noreferrer" class="text-purple-700 underline">NSE Equity Derivatives reports</a>.
-                        Extract the ZIP and upload the CSV. Only the UDiFF format is accepted.
+                        If NSE is delayed, choose the process date and upload an earlier trading day’s file.
+                        When the final file is available, upload it for the same process date and select
+                        <strong>Import F&amp;O membership again</strong> on that run.
                     </p>
                     <label for="file" class="block text-sm/6 font-medium text-gray-900">
                         File
@@ -74,15 +76,14 @@ import SelectInput from '@/Components/Form/SelectInput.vue';
 import TextInput from '@/Components/Form/TextInput.vue';
 import type { SelectOption } from '@/types/SelectOption';
 
-defineProps<{
+const props = defineProps<{
     fileNames: SelectOption[];
+    selectedDate: string;
 }>();
-
-const today = new Date().toISOString().split('T')[0];
 
 const form = useForm({
     file: null as File | null,
-    date: today,
+    date: props.selectedDate,
     filename: 'bhavcopy',
 });
 

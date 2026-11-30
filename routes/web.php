@@ -41,6 +41,7 @@ use App\Http\Middleware\VerifyIsPaid;
 use Illuminate\Foundation\Auth\EmailVerificationRequest;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/', HomeController::class)->name('home');
@@ -78,6 +79,9 @@ Route::inertia('/privacy-policy', 'PrivacyPolicy');
 Route::inertia('/refund-policy', 'RefundPolicy');
 Route::inertia('/terms-conditions', 'TermsConditions');
 Route::inertia('/faq', 'Faqs');
+Route::get('/backtests/methodology', fn () => inertia('Backtests/Methodology', [
+    'sections' => File::json(resource_path('content/backtest-methodology.json')),
+]))->name('backtests.methodology');
 Route::inertia('/support', 'Support');
 Route::get('/inspire', function () {
     Artisan::call('inspire');

@@ -61,13 +61,27 @@ it('replaces membership only on the imported date and preserves a later current 
         ->and(BacktestNseIndexConstituent::sole()->symbol)->toBe('OLD');
 });
 
-it('rejects a wrong-date file without clearing existing membership', function () {
+it('rejects a future file without clearing existing membership', function () {
     $member = createBacktestPriceRow('MEMBER', '2026-10-30', ['is_nifty_fno' => true]);
-    Storage::put('uploads/2026-10-30/fno.csv', "TradDt,FinInstrmTp,TckrSymb,XpryDt\n2026-10-29,STF,MEMBER,2026-11-24\n");
+    Storage::put('uploads/2026-10-30/fno.csv', "TradDt,FinInstrmTp,TckrSymb,XpryDt\n2026-11-02,STF,MEMBER,2026-11-24\n");
 
     $this->artisan('backtest:import-fno-constituents', ['--date' => '2026-10-30'])
-        ->expectsOutputToContain('expected 2026-10-30')->assertFailed();
+        ->expectsOutputToContain('after the process date 2026-10-30')->assertFailed();
     expect($member->fresh()->is_nifty_fno)->toBeTrue();
+});
+
+it('resolves renames between the file and process dates and checks expiry on the file date', function () {
+    Storage::put('changes.csv', "Example,FORMER,CURRENT,29-OCT-2026\n");
+    Storage::put('uploads/2026-10-30/fno.csv', "TradDt,FinInstrmTp,TckrSymb,XpryDt\n2026-10-27,STF,FORMER,2026-10-27\n");
+    $sourcePrice = createBacktestPriceRow('FORMER', '2026-10-27');
+    $targetPrice = createBacktestPriceRow('CURRENT', '2026-10-30');
+
+    $this->artisan('backtest:import-fno-constituents', ['--date' => '2026-10-30', '--symbol-changes' => Storage::path('changes.csv')])
+        ->expectsOutputToContain('provisional F&O membership from 2026-10-27 for 2026-10-30')
+        ->assertSuccessful();
+
+    expect($targetPrice->fresh()->is_nifty_fno)->toBeTrue()
+        ->and($sourcePrice->fresh()->is_nifty_fno)->toBeFalse();
 });
 
 it('fails on a missing source instead of copying current membership into history', function () {
@@ -143,9 +157,10 @@ it('rejects UDiFF files with invalid dates or expiries before changing membershi
     $this->artisan('backtest:import-fno-constituents', ['--date' => '2026-10-30'])->assertFailed();
     expect($member->fresh()->is_nifty_fno)->toBeTrue();
 })->with([
-    'wrong date' => ['2026-10-29,STF,MEMBER,2026-11-24'],
+    'mixed trade dates' => ["2026-10-28,STF,MEMBER,2026-11-24\n2026-10-29,IDF,NIFTY,2026-11-24"],
     'missing expiry' => ['2026-10-30,STF,MEMBER,'],
     'expired contract' => ['2026-10-30,STF,MEMBER,2026-10-27'],
+    'contract expired before earlier file date' => ['2026-10-29,STF,MEMBER,2026-10-27'],
     'legacy date format' => ['30-OCT-2026,STF,MEMBER,24-NOV-2026'],
 ]);
 

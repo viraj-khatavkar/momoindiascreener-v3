@@ -2,16 +2,24 @@
     <div>
         <Head title="Backtests" />
 
-        <div class="flex items-start justify-between">
+        <div class="flex flex-wrap items-start justify-between gap-3">
             <PageHeader description="Create and manage your portfolio backtests">
                 Backtests
             </PageHeader>
-            <Link
-                href="/backtests/create"
-                class="inline-flex items-center rounded-lg bg-purple-600 px-5 py-2.5 text-sm font-semibold text-white shadow-xs transition-all duration-200 hover:bg-purple-500 hover:shadow-md"
-            >
-                Create New Backtest
-            </Link>
+            <div class="flex flex-wrap items-center gap-x-4 gap-y-2">
+                <Link
+                    href="/backtests/methodology"
+                    class="rounded-sm py-2 text-sm font-semibold text-purple-700 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-purple-700"
+                >
+                    Backtest methodology
+                </Link>
+                <Link
+                    href="/backtests/create"
+                    class="inline-flex items-center rounded-lg bg-purple-600 px-5 py-2.5 text-sm font-semibold text-white shadow-xs transition-all duration-200 hover:bg-purple-500 hover:shadow-md"
+                >
+                    Create New Backtest
+                </Link>
+            </div>
         </div>
 
         <!-- Search + Status Filters -->

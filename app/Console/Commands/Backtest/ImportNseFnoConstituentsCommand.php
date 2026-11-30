@@ -15,7 +15,7 @@ use Throwable;
 class ImportNseFnoConstituentsCommand extends Command
 {
     protected $signature = 'backtest:import-fno-constituents
-        {--date= : Trading date to import}
+        {--date= : Process date whose price rows receive the membership flags}
         {--file= : NSE F&O UDiFF CSV; defaults to the dated NSE Files upload}
         {--symbol-changes= : NSE symbolchange.csv path}
         {--dry-run : Check the file and symbol matches without changing membership}';
@@ -40,14 +40,20 @@ class ImportNseFnoConstituentsCommand extends Command
             if (! $lock->get()) {
                 throw new RuntimeException('Another F&O import is running for this date.');
             }
-            $path = $this->option('file') ?? Storage::path("uploads/{$date}/fno.csv");
+            $path = $this->option('file') ?? Storage::disk('local')->path("uploads/{$date}/fno.csv");
             if (! is_file($path)) {
                 throw new RuntimeException('Upload the F&O CSV in NSE Files, or provide --file.');
             }
             $changesPath = $this->option('symbol-changes') ?? (is_file(storage_path('app/symbolchange.csv')) ? storage_path('app/symbolchange.csv') : null);
-            $symbols = $reader->execute($path, $date);
+            $membership = $reader->execute($path, $date);
+            $sourceDate = $membership['trade_date'];
+            if ($sourceDate < $date) {
+                $this->warn("Using provisional F&O membership from {$sourceDate} for {$date}.");
+            } else {
+                $this->info("Using the F&O file dated {$sourceDate}.");
+            }
             $dryRun = (bool) $this->option('dry-run');
-            $result = $importer->execute($date, $symbols, $changesPath, $dryRun);
+            $result = $importer->execute($date, $sourceDate, $membership['symbols'], $changesPath, $dryRun);
             $this->info("{$date}: ".count($result['mappings']).' F&O symbols matched.');
             $this->info($dryRun ? 'Dry run: no membership was changed.' : 'F&O membership saved in the price flags.');
 

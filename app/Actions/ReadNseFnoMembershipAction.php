@@ -11,8 +11,8 @@ class ReadNseFnoMembershipAction
     /** @var array<string, string> */
     private array $dateCache = [];
 
-    /** @return list<string> */
-    public function execute(string $path, string $date): array
+    /** @return array{trade_date: string, symbols: list<string>} */
+    public function execute(string $path, string $processDate): array
     {
         $this->dateCache = [];
         if (! is_file($path)) {
@@ -24,7 +24,7 @@ class ReadNseFnoMembershipAction
             throw new RuntimeException('The F&O file could not be read.');
         }
         try {
-            return $this->readSymbols($stream, $date);
+            return $this->readSymbols($stream, $processDate);
         } finally {
             fclose($stream);
         }
@@ -32,9 +32,9 @@ class ReadNseFnoMembershipAction
 
     /**
      * @param  resource  $stream
-     * @return list<string>
+     * @return array{trade_date: string, symbols: list<string>}
      */
-    private function readSymbols($stream, string $date): array
+    private function readSymbols($stream, string $processDate): array
     {
         $header = fgetcsv($stream, null, ',', '"', '');
         if ($header === false) {
@@ -46,6 +46,7 @@ class ReadNseFnoMembershipAction
             throw new RuntimeException('Only NSE F&O UDiFF files are supported. Required columns: '.implode(', ', $columns));
         }
         [$typeColumn, $symbolColumn, $dateColumn, $expiryColumn] = array_map(fn (string $column): int => array_search($column, $header, true), $columns);
+        $tradeDate = null;
         $symbols = [];
         $line = 1;
         while (($row = fgetcsv($stream, null, ',', '"', '')) !== false) {
@@ -59,8 +60,12 @@ class ReadNseFnoMembershipAction
                 }
             }
             $rowDate = $this->parseDate(trim($row[$dateColumn]));
-            if ($rowDate !== $date) {
-                throw new RuntimeException("F&O CSV line {$line} is dated {$rowDate}; expected {$date}.");
+            if ($rowDate > $processDate) {
+                throw new RuntimeException("F&O CSV line {$line} is dated {$rowDate}, after the process date {$processDate}.");
+            }
+            $tradeDate ??= $rowDate;
+            if ($rowDate !== $tradeDate) {
+                throw new RuntimeException("The F&O CSV contains multiple trade dates. Line {$line} is dated {$rowDate}, expected {$tradeDate}.");
             }
             if (! in_array(trim($row[$typeColumn]), ['STF', 'STO'], true)) {
                 continue;
@@ -68,7 +73,7 @@ class ReadNseFnoMembershipAction
             if (! isset($row[$expiryColumn]) || trim($row[$expiryColumn]) === '') {
                 throw new RuntimeException("Missing F&O expiry on CSV line {$line}.");
             }
-            if ($this->parseDate(trim($row[$expiryColumn])) < $date) {
+            if ($this->parseDate(trim($row[$expiryColumn])) < $tradeDate) {
                 throw new RuntimeException("Expired stock contract on F&O CSV line {$line}.");
             }
             $symbol = trim($row[$symbolColumn]);
@@ -83,7 +88,7 @@ class ReadNseFnoMembershipAction
         $symbols = array_keys($symbols);
         sort($symbols);
 
-        return $symbols;
+        return ['trade_date' => $tradeDate, 'symbols' => $symbols];
     }
 
     private function parseDate(string $value): string

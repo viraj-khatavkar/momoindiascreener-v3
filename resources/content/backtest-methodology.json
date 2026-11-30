@@ -1,0 +1,284 @@
+[
+    {
+        "id": "returns",
+        "title": "Portfolio value & returns",
+        "entries": [
+            {
+                "id": "nav",
+                "title": "Portfolio value and daily NAV",
+                "description": "Each trading day, Momo values every holding at its latest available adjusted close, then adds cash, including any reserved stop-loss proceeds. Open positions contribute to the final value. Net asset value (NAV) starts at 100 before the first trade, so entry charges can bring the first saved NAV below 100.",
+                "formula": "NAV = 100 × (holdings value + cash) ÷ initial capital",
+                "example": "A portfolio with ₹48 lakh in stocks and ₹4.5 lakh in cash is worth ₹52.5 lakh. With ₹50 lakh of initial capital, its NAV is 105."
+            },
+            {
+                "id": "total-return",
+                "title": "Total return and growth multiple",
+                "description": "Both use the final value of the portfolio after recorded charges. One expresses the gain as a percentage. The other shows how many times the initial capital the portfolio is now worth.",
+                "formula": "Growth multiple = final value ÷ initial capital\nTotal return (%) = (growth multiple − 1) × 100",
+                "example": "₹50 lakh growing to ₹62.5 lakh is 1.25× the initial investment, a total return of 25%."
+            },
+            {
+                "id": "cagr",
+                "title": "Compound annual growth rate (CAGR)",
+                "description": "CAGR is the constant annual rate that would turn the initial capital into the final portfolio value. Elapsed days run from the first to the last saved portfolio snapshot. The last trade can be earlier than the last valuation.",
+                "formula": "Years = elapsed calendar days ÷ 365.25\nCAGR (%) = [(final NAV ÷ 100) ^ (1 ÷ years) − 1] × 100",
+                "example": "A NAV of 100 growing to 146.41 over 1,461 calendar days gives a 10% CAGR over four years."
+            },
+            {
+                "id": "monthly-returns",
+                "title": "Monthly and calendar-year returns",
+                "description": "A month starts from the previous month’s final NAV. A year starts from the final NAV before its first included month. The first period starts at 100. A partial first period or year to date uses only the dates available in the run.",
+                "formula": "Period return (%) = (ending NAV ÷ previous period-end NAV − 1) × 100",
+                "example": "A rise from 105 to 110.25 produces a 5% monthly return. The year return compounds the movement across months."
+            },
+            {
+                "id": "rolling-returns",
+                "title": "Rolling 1-, 3- and 5-year returns",
+                "description": "For each ending session, look back the selected number of calendar years. Use the first saved NAV on or within nine calendar days after that anniversary. Skip the window if there is no matching observation. The table summarises the lowest, median and highest window returns and the percentage strictly above zero.",
+                "formula": "Rolling return (%) = [(end NAV ÷ start NAV) ^ (365.25 ÷ actual days) − 1] × 100",
+                "example": "A 3-year series recalculates an annualised return at each eligible ending session. Each point has its own start and end dates."
+            }
+        ]
+    },
+    {
+        "id": "risk",
+        "title": "Risk & drawdowns",
+        "entries": [
+            {
+                "id": "drawdown",
+                "title": "Maximum drawdown and recovery",
+                "description": "Compare every daily NAV with its running peak, starting from 100. The deepest fall is maximum drawdown. An episode ends when NAV reaches or exceeds its previous peak. Days underwater run from the peak to recovery, or to the end of the run if recovery is still pending.",
+                "formula": "Drawdown (%) = (daily NAV ÷ running peak − 1) × 100\nMaximum drawdown = lowest daily drawdown",
+                "example": "If NAV rises to 125 and then falls to 100, the drawdown is −20%. An increase to 120 still leaves the portfolio underwater."
+            },
+            {
+                "id": "volatility",
+                "title": "Annualised volatility",
+                "description": "The engine measures variation in returns between consecutive saved daily NAVs. It uses sample standard deviation, dividing squared deviations by one fewer than the number of returns. The results page needs at least two daily returns.",
+                "formula": "Daily return = today’s NAV ÷ previous NAV − 1\nAnnualised volatility (%) = sample SD of daily returns × √252 × 100",
+                "example": "A daily standard deviation of 1% gives annualised volatility of about 15.87%."
+            },
+            {
+                "id": "sharpe",
+                "title": "Sharpe ratio",
+                "description": "This ratio measures the mean daily return above the run’s configured cash return rate per unit of volatility. Convert the annual cash rate to a daily rate before subtracting it. Use decimal returns and rates in the formula.",
+                "formula": "Daily cash rate = (1 + annual cash rate) ^ (1 ÷ 252) − 1\nSharpe = mean(daily return − daily cash rate) ÷ sample SD(daily returns) × √252",
+                "example": "A mean daily excess return of 0.05% and daily volatility of 1% give a Sharpe ratio of about 0.79."
+            },
+            {
+                "id": "sortino",
+                "title": "Sortino ratio",
+                "description": "Sortino uses the same daily cash target as Sharpe. Only shortfalls below the target add to downside risk. All daily returns, including those above target, count in the average of squared shortfalls. An unavailable or effectively zero risk denominator leaves the ratio blank.",
+                "formula": "Excess = daily return − daily cash rate\nDownside deviation = √mean(min(excess, 0)²)\nSortino = mean(excess) ÷ downside deviation × √252",
+                "example": "With daily excess returns of +1%, −1% and 0%, the downside deviation is √(1%² ÷ 3), about 0.58%."
+            },
+            {
+                "id": "calmar",
+                "title": "Calmar ratio",
+                "description": "Divide annualised portfolio growth by the magnitude of the worst drawdown. The result is unavailable when the drawdown is zero.",
+                "formula": "Calmar = CAGR ÷ |maximum drawdown|",
+                "example": "A 12% CAGR with a −24% maximum drawdown gives a Calmar ratio of 0.50."
+            },
+            {
+                "id": "ulcer-index",
+                "title": "Ulcer index",
+                "description": "The ulcer index measures both depth and persistence. Every trading day below its peak adds another squared percentage drawdown to the average.",
+                "formula": "Ulcer index = √mean([daily drawdown in percentage points]²)",
+                "example": "Daily drawdowns of 0%, −3% and −4% give √((0 + 9 + 16) ÷ 3), or 2.89."
+            },
+            {
+                "id": "k-ratio",
+                "title": "K-ratio",
+                "description": "Fit a straight line to the natural logarithm of positive daily NAVs against the session number. Divide its slope by the estimated standard error of that slope. At least three positive observations and measurable regression error are needed.",
+                "formula": "K-ratio = slope of log(NAV) ÷ standard error of the slope",
+                "example": "A slope of 0.0006 per session with a standard error of 0.0002 gives a K-ratio of 3."
+            }
+        ]
+    },
+    {
+        "id": "benchmark",
+        "title": "Benchmark comparisons",
+        "entries": [
+            {
+                "id": "benchmark-nav",
+                "title": "Index NAV, CAGR and drawdown",
+                "description": "Compare with uses the selected index’s recorded closing levels within the run dates. Its first available close is rebased to 100. Benchmark CAGR uses its own first and last available closes and actual elapsed days. Benchmark drawdown uses its own running peak.",
+                "formula": "Benchmark NAV = 100 × index close ÷ first available index close",
+                "example": "An index starting at 20,000 and ending at 22,400 moves from NAV 100 to 112. If the portfolio finishes at NAV 115 over the same dates, its cumulative gain is three percentage points higher."
+            },
+            {
+                "id": "benchmark-difference",
+                "title": "CAGR difference and monthly comparisons",
+                "description": "The result shows a CAGR difference only when the strategy and benchmark have the same start and end dates. Monthly comparisons use matching coverage at the boundaries of the run. A shorter index history can still appear on the chart.",
+                "formula": "CAGR difference in percentage points = strategy CAGR (%) − benchmark CAGR (%)",
+                "example": "A strategy CAGR of 12% and a benchmark CAGR of 9% over the same dates gives a difference of +3 percentage points."
+            }
+        ]
+    },
+    {
+        "id": "selection",
+        "title": "Stock selection & ranking",
+        "entries": [
+            {
+                "id": "universe",
+                "title": "Historical universe and filters",
+                "description": "The engine starts with the selected universe’s membership on the decision date. It applies the saved series, liquidity, return, moving-average and other eligibility filters. For a top-decile or top-N filter scope it first selects the subset using the primary ranking factor. Market-cap and P/E ranges use the stored values available on that date.",
+                "example": "A stock that joins an index in June can qualify for that index strategy from its recorded entry onwards. Each universe and enabled factor can have a different earliest usable date."
+            },
+            {
+                "id": "filter-boundaries",
+                "title": "Liquidity, minimum return and circuit counts",
+                "description": "Median Daily Volume 1Y measures median daily traded value in rupees over the trailing calendar year. Price uses the raw close. Price and turnover include the minimum. The one-year return must exceed its minimum. The circuit count includes sessions with a recorded rise or fall of exactly 4.99%, 5%, 9.99%, 10%, 19.99% or 20%.",
+                "formula": "Minimum return passes when return > threshold\nMaximum circuits passes when count ≤ limit",
+                "example": "₹20 lakh of liquidity means ₹20,00,000 of daily turnover. With a 20% return minimum and a five-circuit maximum, a return of exactly 20% fails and five circuits pass."
+            },
+            {
+                "id": "stock-signals",
+                "title": "Stock returns, moving averages and Sharpe/Beta",
+                "description": "Stock momentum compares adjusted closing prices across the selected lookback. The simple moving average (DMA) averages adjusted closes over the selected sessions. The exponential moving average (EMA) gives newer closes more weight. The stock Sharpe factor divides a period’s stock return by its volatility. The 12/9/6/3-month Sharpe/Beta factor averages the period Sharpe values and divides by the stock’s beta to Nifty 50.",
+                "formula": "Stock return (%) = (last adjusted close ÷ first adjusted close − 1) × 100\nEMA today = α × close today + (1 − α) × previous EMA, where α = 2 ÷ (sessions + 1)",
+                "example": "For an Above EMA 200 filter, an adjusted close of ₹250 clears an EMA of ₹240. The raw close is still the value used for a separate rupee price filter."
+            },
+            {
+                "id": "highs-and-positive-days",
+                "title": "Distance from a high, positive days and beta",
+                "description": "Distance from the one-year or all-time high compares the adjusted close with the highest adjusted intraday high recorded in that window. The close must be strictly inside the allowed distance. Positive days counts sessions with a gain and includes flat sessions in the denominator. Stock beta measures sensitivity to Nifty 50 using daily returns over the trailing year. Its upper limit includes the selected value.",
+                "formula": "Distance from high (%) = (adjusted close ÷ highest adjusted high − 1) × 100\nPositive days (%) = gaining sessions ÷ all sessions in the window × 100\nBeta = covariance of stock and Nifty 50 returns ÷ variance of Nifty 50 returns",
+                "example": "With a recorded high of ₹200 and a 25% distance limit, a close of ₹150 is exactly on the boundary and fails. A close of ₹151 is 24.5% below the high and passes."
+            },
+            {
+                "id": "ranks",
+                "title": "Combined ranks and worst rank held",
+                "description": "For one factor, eligible stocks are sorted in the selected direction with symbol order breaking ties. With multiple factors, each stock gets a rank for each factor, tied values share their average rank, and the sum determines the combined order. New entries fill open slots in rank order. A holding that fails a filter or exceeds Worst Rank Held can still be kept if Hold Above DMA is enabled and its decision-day adjusted close exceeds its selected moving average.",
+                "example": "With 25 target holdings and worst rank 75, a holding at rank 40 can remain. At rank 76 it is marked for sale, subject to the configured hold and execution rules."
+            }
+        ]
+    },
+    {
+        "id": "execution",
+        "title": "Rebalance dates & execution",
+        "entries": [
+            {
+                "id": "schedule",
+                "title": "First investment, schedules and holidays",
+                "description": "The first available session is always a decision date. Weekly uses the selected weekday. Fortnightly starts with the first selected weekday on or after the requested start, then repeats every two weeks. Monthly uses a day of the month. Quarterly, six-monthly and yearly start from the selected month and day, then advance by 3, 6 or 12 months. A holiday moves the decision to the next session in its target week or month. If the rest of that period is closed, the engine uses its last session once later data confirms the closure.",
+                "example": "For a backtest beginning in May with a first quarterly rebalance on 10 October, the opening decision is in May. The scheduled decisions then fall on 10 October, 10 January and 10 April, subject to trading holidays."
+            },
+            {
+                "id": "execution-price",
+                "title": "Same-day and next-trading-day fills",
+                "description": "Same-day execution assumes an eligible trade can fill at the very close that determines the signal. With Execute on the next trading day, rankings and filters use the decision date and trades fill at the next available session’s adjusted close. A decision on the final session expires if the run ends before another session.",
+                "formula": "Next-day decision at session t close → execution at session t + 1 close",
+                "example": "If Thursday is the decision day and Friday is a holiday, the next regular session is Monday. Thursday’s signal fills at Monday’s close, assuming the stock can trade."
+            },
+            {
+                "id": "prices",
+                "title": "Raw prices, adjustments and missing quotes",
+                "description": "The trade log shows the raw historical close alongside the adjusted price used to buy, value or sell shares. The model assumes a fill at the adjusted close with zero additional slippage and applies the run’s trading charges. A holding carries its last valid adjusted close through a missing quote. A trade requires a positive execution-session quote and can also be blocked by circuit or series settings.",
+                "formula": "Gross trade value = executed shares × adjusted execution price",
+                "example": "With 20 shares at an adjusted close of ₹250, gross value is ₹5,000, even if the raw historical close shown alongside it is different."
+            },
+            {
+                "id": "dividends-and-splits",
+                "title": "Dividends and corporate-action adjustments",
+                "description": "Recorded dividends enter the simulation through adjusted historical prices. Momo multiplies prices before the ex-date by the dividend adjustment factor. For corporate actions with a recorded price factor, such as a split, it divides earlier prices by that factor. The trade log and portfolio valuation use the resulting adjusted units.",
+                "formula": "Dividend adjustment factor = (previous adjusted close − dividend per share) ÷ previous adjusted close",
+                "example": "A ₹2 dividend with a previous adjusted close of ₹100 gives a factor of 0.98. Applying it brings that historical close to ₹98. The adjustment already accounts for the dividend in the return calculation."
+            },
+            {
+                "id": "forced-exits",
+                "title": "Fixed and trailing stop losses",
+                "description": "A fixed stop uses the weighted average entry price before charges. A trailing stop uses the highest adjusted close since entry. A close below the stop triggers a check on the next trading session. A close below the breach day’s close confirms the exit, subject to the circuit setting. The stop-loss proceeds setting determines when the portfolio can reinvest the cash.",
+                "formula": "Stop price = reference price × (1 − stop percentage ÷ 100)",
+                "example": "With an entry at ₹100 and a 10% fixed stop, a close of ₹89 signals a breach. If the next close is ₹88, the sale fills at ₹88. If the next close is ₹89.50, the sale is deferred and the engine checks the stop again."
+            },
+            {
+                "id": "special-exits",
+                "title": "BE series, demergers and assumed delistings",
+                "description": "Exit on Move to BE Series excludes new BE entries and attempts to sell a holding when it moves to the trade-to-trade series. Exit Before Demerger sells one trading session before the recorded ex-date. Leaving this option off keeps the position without crediting spun-off shares. The engine also assumes delisting when it sees 100 consecutive market sessions without a valid quote. It uses that future information to sell at the last quoted close, even if DMA or circuit protection would otherwise keep the holding.",
+                "example": "Suppose ₹80 was a stock’s last valid close. Once the run includes all 100 subsequent missing sessions, the trade log records a sale on the ₹80 date with normal charges and gives the later confirmation date. A run ending after only 99 missing sessions carries the holding at ₹80."
+            }
+        ]
+    },
+    {
+        "id": "allocation",
+        "title": "Position sizing & cash",
+        "entries": [
+            {
+                "id": "equal-weight",
+                "title": "Equal Weight and replacement buys",
+                "description": "At a scheduled rebalance under No Cash Call, the engine sells required exits, divides spendable cash equally among eligible new entries, and buys whole shares after allowing for charges. Positions carried forward can drift in weight. Residual cash may buy additional shares in existing holdings. If the entire eligible list is empty, held stocks are retained.",
+                "formula": "Budget per new entry = available cash after sales ÷ number of new entries",
+                "example": "₹12 lakh available for three new entries gives a ₹4 lakh budget for each, even in a portfolio with a 25-stock target."
+            },
+            {
+                "id": "weighted",
+                "title": "Equal Weight Rebalanced and other weighting methods",
+                "description": "Equal Weight Rebalanced also trims or adds to retained holdings to restore equal target values. Inverse Volatility gives a larger weight to stocks with lower one-year volatility. Rank Weighted uses the reciprocal of the decision-date rank. Price Weighted uses the unadjusted decision-date closing price. Factors are normalised across eligible targets. Cash, whole shares, and restricted or unpriced holdings can limit the adjustment.",
+                "formula": "Target weight = stock’s weighting factor ÷ sum of eligible factors",
+                "example": "Rank weights for ranks 1, 2 and 3 use 1, ½ and ⅓. Their normalised targets are approximately 54.5%, 27.3% and 18.2%."
+            },
+            {
+                "id": "cash-calls",
+                "title": "Cash calls, unfilled slots and cash interest",
+                "description": "Hold cash when not enough stocks qualify reserves a share of cash for each unfilled slot. A market-regime cash call uses the selected index or source backtest NAV against its moving average on the decision date. Depending on the mode, it can block new entries, sell holdings or allocate to GOLDBEES. Positive end-of-day cash, including reserved stop proceeds, accrues the run’s configured cash return.",
+                "formula": "Daily cash rate = (1 + annual cash rate) ^ (1 ÷ 252) − 1",
+                "example": "With four empty slots, two eligible stocks and ₹4 lakh in cash, plain Equal Weight with the shortage-cash setting budgets ₹1 lakh per stock and reserves the other ₹2 lakh."
+            },
+            {
+                "id": "allocation-charts",
+                "title": "Cash and market-cap allocation",
+                "description": "Each allocation is a percentage of that day’s total portfolio value. Nifty 100 membership identifies large caps and Nifty Midcap 150 identifies mid caps. Other classified equities are small caps. ETFs, cash and unclassified holdings have separate categories. The cash summary shows the minimum, arithmetic mean and maximum of the daily cash percentages.",
+                "formula": "Daily allocation (%) = value in category ÷ total portfolio value × 100",
+                "example": "Cash of ₹5 lakh in a portfolio worth ₹50 lakh gives a 10% cash allocation for that day."
+            }
+        ]
+    },
+    {
+        "id": "costs",
+        "title": "Trading charges & trade P&L",
+        "entries": [
+            {
+                "id": "charges",
+                "title": "Brokerage, STT, exchange, SEBI, GST and stamp duty",
+                "description": "The run’s saved rates apply to each order’s gross value. Brokerage, securities transaction tax (STT), exchange and SEBI charges apply to buys and sells. GST applies to brokerage, exchange and SEBI charges. Stamp duty applies to buys. The total is rounded to paise per trade. The results page sums those charges and expresses them as a percentage of initial capital.",
+                "formula": "GST = GST rate × (brokerage + exchange + SEBI)\nNet buy cost = gross value + charges\nNet sale proceeds = gross value − charges",
+                "example": "Take zero brokerage, 0.1% STT, 0.00307% exchange, 0.0001% SEBI, 18% GST and 0.015% buy stamp duty. On ₹1,00,000 the charges total ₹118.74 for a buy and ₹103.74 for a sale. The ₹15 difference is stamp duty."
+            },
+            {
+                "id": "trade-pnl",
+                "title": "Average cost, partial sales and open profit",
+                "description": "Buy charges enter the holding’s average cost. Each sale releases a proportionate share of that cost and deducts sell charges. Open shares are marked at their final available adjusted close. A position’s net P&L percentage uses cumulative purchase cost, including all additions and buy charges.",
+                "formula": "Realised P&L = net sale proceeds − cost of the shares sold\nUnrealised P&L = remaining market value − remaining cost\nPosition return (%) = (realised + unrealised P&L) ÷ total purchase cost × 100",
+                "example": "Buy 100 shares at ₹200 with ₹20 in charges. Average cost is ₹200.20. Selling 40 at ₹250 with ₹10 in sell charges realises ₹9,990 − ₹8,008 = ₹1,982. The 60 remaining shares carry ₹12,012 of cost."
+            },
+            {
+                "id": "exports",
+                "title": "Reconcile a result from the CSV exports",
+                "description": "This guide describes the current engine. To check a saved result, download the trade CSV and NAV CSV from that run. The trade export records each buy or sale and its charges. The NAV export records each session’s holdings value, cash, total value and NAV. Use the first and last NAV dates for CAGR and the complete daily NAV series for drawdown.",
+                "formula": "Closing total value = closing holdings value + closing cash",
+                "example": "If a run’s final trade was on Monday and its final NAV was on Thursday, Thursday’s holdings and cash determine the ending value."
+            }
+        ]
+    },
+    {
+        "id": "outcomes",
+        "title": "Completed position statistics",
+        "entries": [
+            {
+                "id": "holding-period",
+                "title": "Completed positions and holding periods",
+                "description": "A position begins when the first share is bought and closes when the last share is sold. Top-ups and partial sales belong to the same position. Re-entering the symbol after a full exit starts another position. Average completed holding period uses calendar days across fully closed positions.",
+                "formula": "Holding days = exit date − first entry date",
+                "example": "Buying on 1 March, adding on 4 March and selling all shares on 11 March creates one completed position held for 10 calendar days, across three transactions."
+            },
+            {
+                "id": "win-rate",
+                "title": "Win rate, profit factor and expectancy",
+                "description": "Each completed position is classified by its net rupee P&L. Breakevens count in the win-rate denominator. Average win and average loss use their own groups. Expectancy is the average net rupee outcome across all completed positions. The top winners and losers can be ordered by net rupees or return on purchase cost.",
+                "formula": "Win rate (%) = winning positions ÷ completed positions × 100\nProfit factor = sum of winning P&L ÷ |sum of losing P&L|\nExpectancy = total net P&L ÷ completed positions",
+                "example": "Outcomes of +₹600, −₹200 and ₹0 give a 33.33% win rate, a profit factor of 3 and an expectancy of ₹133.33 per completed position."
+            }
+        ]
+    }
+]

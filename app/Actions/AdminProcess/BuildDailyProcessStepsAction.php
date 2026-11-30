@@ -157,7 +157,7 @@ class BuildDailyProcessStepsAction
             $this->step(
                 key: 'import-fno-constituents',
                 name: 'Import F&O membership',
-                description: 'Set F&O stock membership from the NSE file for this date.',
+                description: 'Set F&O membership for this date from the uploaded CSV. Run this step again after replacing an earlier file.',
                 command: 'backtest:import-fno-constituents',
                 arguments: ["--date={$date}"],
             ),

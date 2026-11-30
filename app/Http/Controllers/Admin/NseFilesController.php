@@ -8,6 +8,7 @@ use App\Http\Controllers\Controller;
 use Carbon\Carbon;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
@@ -25,13 +26,17 @@ class NseFilesController extends Controller
         return inertia('Admin/NseFiles/Index', [
             'files' => $files,
             'fileNames' => NseFileEnum::resolveDisplayableValueList(),
+            'selectedDate' => $date,
         ]);
     }
 
-    public function create(): Response
+    public function create(Request $request): Response
     {
+        $validated = $request->validate(['date' => ['nullable', 'date_format:Y-m-d']]);
+
         return inertia('Admin/NseFiles/Create', [
             'fileNames' => NseFileEnum::resolveDisplayableValueList(),
+            'selectedDate' => $validated['date'] ?? now()->toDateString(),
         ]);
     }
 
@@ -43,18 +48,43 @@ class NseFilesController extends Controller
             'date' => ['required', 'date'],
         ]);
 
+        $date = Carbon::parse($request->date)->toDateString();
+        $file = $request->file('file');
+        $message = 'NSE File uploaded successfully';
         if ($request->filename === NseFileEnum::Fno->value) {
             try {
-                $readFno->execute($request->file('file')->getPathname(), Carbon::parse($request->date)->toDateString());
+                $sourceDate = $this->storeFnoFile($file, $date, $readFno);
             } catch (RuntimeException $exception) {
                 throw ValidationException::withMessages(['file' => $exception->getMessage()]);
             }
+            $message = $sourceDate < $date
+                ? "Provisional F&O file dated {$sourceDate} uploaded for {$date}."
+                : "F&O file for {$date} uploaded.";
+            $message .= ' Run the F&O membership step to apply it.';
+        } else {
+            $file->storeAs("uploads/{$date}/{$request->filename}.csv");
         }
 
-        $directoryName = 'uploads/'.(new Carbon($request->date))->format('Y-m-d').'/';
-        $request->file('file')->storeAs($directoryName.$request->filename.'.csv');
+        return redirect()->to('/admin/nse-files?date='.$date)->with('success', $message);
+    }
 
-        return redirect()->to('/admin/nse-files?date='.$request->date)
-            ->with('success', 'NSE File uploaded successfully');
+    private function storeFnoFile(UploadedFile $file, string $date, ReadNseFnoMembershipAction $readFno): string
+    {
+        $disk = Storage::disk('local');
+        $pendingPath = $file->store('uploads/.pending', 'local');
+        if ($pendingPath === false) {
+            throw new RuntimeException('The F&O upload could not be saved.');
+        }
+
+        try {
+            $membership = $readFno->execute($disk->path($pendingPath), $date);
+            if (! $disk->move($pendingPath, "uploads/{$date}/fno.csv")) {
+                throw new RuntimeException('The F&O upload could not be saved.');
+            }
+
+            return $membership['trade_date'];
+        } finally {
+            $disk->delete($pendingPath);
+        }
     }
 }

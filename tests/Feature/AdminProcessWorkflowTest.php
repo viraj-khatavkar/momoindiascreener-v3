@@ -844,53 +844,57 @@ it('runs the index import through the queue and blocks market cap until it compl
     $this->post("/admin/process-runs/{$run->id}/steps/{$marketcapStep->id}/run")->assertSessionHasNoErrors();
 });
 
-it('repeats a completed index import without changing other steps or losing output', function (bool $completedRun) {
+it('repeats a completed import without changing other steps or losing output', function (bool $completedRun, string $key, string $command) {
     Queue::fake();
     Process::fake();
     $run = app(CreateAdminProcessRunAction::class)->execute($this->admin, '2026-02-17');
-    $indexStep = $run->steps->firstWhere('key', 'import-indices');
+    $step = $run->steps->sole('key', $key);
+    $index = $step->position - 1;
     $run->steps()
-        ->when(! $completedRun, fn ($query) => $query->where('position', '<=', $indexStep->position))
+        ->when(! $completedRun, fn ($query) => $query->where('position', '<=', $step->position))
         ->update(['status' => AdminProcessStepStatusEnum::Completed, 'attempts' => 1, 'exit_code' => 0, 'completed_at' => now()]);
     $runStatus = $completedRun ? AdminProcessRunStatusEnum::Completed : AdminProcessRunStatusEnum::InProgress;
     $run->update(['status' => $runStatus, 'completed_at' => $completedRun ? now() : null]);
     $originalOutput = AdminProcessOutputChunk::factory()->create([
-        'admin_process_step_id' => $indexStep->id,
-        'output' => "Original index import.\n",
+        'admin_process_step_id' => $step->id,
+        'output' => "Original import.\n",
     ]);
-    $otherSteps = $run->steps()->whereKeyNot($indexStep->id)->get()->toArray();
+    $otherSteps = $run->steps()->whereKeyNot($step->id)->get()->toArray();
     $this->actingAs($this->admin);
 
     foreach ([2, 3] as $attempt) {
         $this->get("/admin/process-runs/{$run->id}")
             ->assertInertia(fn (Assert $page) => $page
-                ->where('processRun.steps.15.can_run', true)
-                ->where('processRun.steps.16.can_run', ! $completedRun));
+                ->where("processRun.steps.{$index}.can_run", true)
+                ->where("processRun.steps.{$step->position}.can_run", ! $completedRun));
 
-        $this->post("/admin/process-runs/{$run->id}/steps/{$indexStep->id}/run")
+        $this->post("/admin/process-runs/{$run->id}/steps/{$step->id}/run")
             ->assertSessionHasNoErrors();
-        expect($indexStep->fresh()->status)->toBe(AdminProcessStepStatusEnum::Queued);
+        expect($step->fresh()->status)->toBe(AdminProcessStepStatusEnum::Queued);
 
-        $this->post("/admin/process-runs/{$run->id}/steps/{$indexStep->id}/run")
+        $this->post("/admin/process-runs/{$run->id}/steps/{$step->id}/run")
             ->assertSessionHasErrors('step');
         $this->getJson("/admin/process-runs/{$run->id}/updates")
-            ->assertJsonPath('run.steps.15.can_run', false)
-            ->assertJsonPath('run.steps.16.can_run', false);
+            ->assertJsonPath("run.steps.{$index}.can_run", false)
+            ->assertJsonPath("run.steps.{$step->position}.can_run", false);
 
-        (new RunAdminProcessStepJob($indexStep->fresh()))->handle(app(BuildDailyProcessStepsAction::class));
+        (new RunAdminProcessStepJob($step->fresh()))->handle(app(BuildDailyProcessStepsAction::class));
 
-        expect($indexStep->fresh()->status)->toBe(AdminProcessStepStatusEnum::Completed)
-            ->and($indexStep->fresh()->attempts)->toBe($attempt)
+        expect($step->fresh()->status)->toBe(AdminProcessStepStatusEnum::Completed)
+            ->and($step->fresh()->attempts)->toBe($attempt)
             ->and($run->fresh()->status)->toBe($runStatus)
-            ->and($run->steps()->whereKeyNot($indexStep->id)->get()->toArray())->toBe($otherSteps)
-            ->and($originalOutput->fresh()->output)->toBe("Original index import.\n");
+            ->and($run->steps()->whereKeyNot($step->id)->get()->toArray())->toBe($otherSteps)
+            ->and($originalOutput->fresh()->output)->toBe("Original import.\n");
     }
 
     Queue::assertPushed(RunAdminProcessStepJob::class, 2);
     Process::assertRanTimes(fn (PendingProcess $process): bool => $process->command === [
-        PHP_BINARY, base_path('artisan'), 'nse:import-indices', '--date=2026-02-17', '--no-interaction', '--no-ansi',
+        PHP_BINARY, base_path('artisan'), $command, '--date=2026-02-17', '--no-interaction', '--no-ansi',
     ], 2);
-})->with(['completed run' => [true], 'unfinished run' => [false]]);
+})->with(['completed run' => [true], 'unfinished run' => [false]])->with([
+    'indices' => ['import-indices', 'nse:import-indices'],
+    'F&O membership' => ['import-fno-constituents', 'backtest:import-fno-constituents'],
+]);
 
 it('keeps every other completed command locked', function () {
     Queue::fake();
@@ -901,7 +905,7 @@ it('keeps every other completed command locked', function () {
     $response = $this->getJson("/admin/process-runs/{$run->id}/updates");
 
     foreach ($run->steps as $position => $step) {
-        if ($step->key === 'import-indices') {
+        if (in_array($step->key, ['import-indices', 'import-fno-constituents'], true)) {
             continue;
         }
 
@@ -914,27 +918,28 @@ it('keeps every other completed command locked', function () {
     Queue::assertNothingPushed();
 });
 
-it('blocks index reimports while another step is active or a prior step is incomplete', function (string $blockerKey, AdminProcessStepStatusEnum $status) {
+it('blocks reimports while another step is active or a prior step is incomplete', function (string $blockerKey, AdminProcessStepStatusEnum $status, string $key) {
     Queue::fake();
     $run = app(CreateAdminProcessRunAction::class)->execute($this->admin, '2026-02-17');
     $run->steps()->update(['status' => AdminProcessStepStatusEnum::Completed]);
-    $indexStep = $run->steps->firstWhere('key', 'import-indices');
+    $step = $run->steps->sole('key', $key);
+    $index = $step->position - 1;
     $run->steps->firstWhere('key', $blockerKey)->fresh()->update(['status' => $status]);
 
     $this->actingAs($this->admin)
         ->getJson("/admin/process-runs/{$run->id}/updates")
-        ->assertJsonPath('run.steps.15.can_run', false);
-    $this->post("/admin/process-runs/{$run->id}/steps/{$indexStep->id}/run")
+        ->assertJsonPath("run.steps.{$index}.can_run", false);
+    $this->post("/admin/process-runs/{$run->id}/steps/{$step->id}/run")
         ->assertSessionHasErrors('step');
 
-    expect($indexStep->fresh()->status)->toBe(AdminProcessStepStatusEnum::Completed);
+    expect($step->fresh()->status)->toBe(AdminProcessStepStatusEnum::Completed);
     Queue::assertNothingPushed();
 })->with([
-    'later step queued' => ['import-marketcap', AdminProcessStepStatusEnum::Queued],
-    'later step running' => ['import-marketcap', AdminProcessStepStatusEnum::Running],
+    'later step queued' => ['calculate-t-percent', AdminProcessStepStatusEnum::Queued],
+    'later step running' => ['calculate-t-percent', AdminProcessStepStatusEnum::Running],
     'prior step pending' => ['apply-corporate-action', AdminProcessStepStatusEnum::Pending],
     'prior step failed' => ['apply-corporate-action', AdminProcessStepStatusEnum::Failed],
-]);
+])->with(['import-indices', 'import-fno-constituents']);
 
 it('adds index imports only to eligible unfinished runs and keeps their saved results', function (string $date, AdminProcessRunStatusEnum $status) {
     $run = AdminProcessRun::factory()->create([

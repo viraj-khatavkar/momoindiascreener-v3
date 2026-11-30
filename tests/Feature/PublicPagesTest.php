@@ -12,3 +12,18 @@ it('shows the public information page to guests', function (string $path, string
     'refund policy' => ['/refund-policy', 'RefundPolicy'],
     'terms and conditions' => ['/terms-conditions', 'TermsConditions'],
 ]);
+
+it('lets a guest open the backtest methodology with working topic and formula anchors', function (): void {
+    $response = $this->get('/backtests/methodology');
+
+    $response->assertOk()
+        ->assertInertia(fn (Assert $page) => $page->component('Backtests/Methodology')
+            ->has('sections.0.entries.0.example'));
+
+    $sections = collect($response->inertiaProps('sections'));
+    $entries = $sections->pluck('entries')->flatten(1);
+    $anchors = $sections->pluck('id')->concat($entries->pluck('id'));
+
+    expect($anchors->duplicates())->toBeEmpty()
+        ->and($anchors)->toContain('cagr', 'drawdown', 'execution-price', 'equal-weight', 'exports');
+});

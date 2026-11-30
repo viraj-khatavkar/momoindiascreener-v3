@@ -626,6 +626,50 @@ it('buys at next days price when execute next trading day is enabled', function 
         ->and($nextDayBuy->date->format('Y-m-d'))->toBe($dates[1]);
 });
 
+it('uses the scheduled closing signals and measures drawdown from the holdings actually carried', function (
+    int $weekday, bool $nextDay, array $expectedBuys, float $expectedDrawdown, string $expectedTrough,
+) {
+    foreach ([
+        '2024-01-08' => [100, 50], '2024-01-09' => [100, 50], '2024-01-10' => [100, 50],
+        '2024-01-11' => [100, 50], '2024-01-12' => [80, 50],
+        '2024-01-15' => [100, 45], '2024-01-16' => [100, 50], '2024-01-17' => [100, 50],
+        '2024-01-18' => [100, 50], '2024-01-19' => [80, 50], '2024-01-22' => [100, 50],
+    ] as $date => [$closeA, $closeB]) {
+        // B outranks A on the first Thursday. A regains first place on Friday.
+        seedInstrument($date, 'A', $closeA, ['sharpe_return_one_year' => $date === '2024-01-11' ? 1 : 3]);
+        seedInstrument($date, 'B', $closeB, ['sharpe_return_one_year' => 2]);
+    }
+    $backtest = makeBacktest(User::factory()->create(), [
+        'start_date' => '2024-01-08', 'initial_capital' => 10000,
+        'max_stocks_to_hold' => 1, 'worst_rank_held' => 1,
+        'rebalance_day' => $weekday, 'execute_next_trading_day' => $nextDay, 'skip_circuit_trades' => false,
+        'brokerage_rate' => 0, 'stt_rate' => 0, 'transaction_charges_rate' => 0,
+        'sebi_charges_rate' => 0, 'gst_rate' => 0, 'stamp_charges_rate' => 0,
+    ]);
+
+    run($backtest);
+
+    $buys = $backtest->trades()->where('trade_type', 'buy')->orderBy('date')->get()
+        ->map(fn ($trade) => [$trade->date->toDateString(), $trade->symbol, (float) $trade->price, $trade->quantity])->all();
+    $metrics = $backtest->summaryMetrics;
+    expect($buys)->toEqual($expectedBuys)
+        ->and((float) $metrics->final_value)->toBe(10000.0)
+        ->and((float) $metrics->cagr)->toBe(0.0)
+        ->and((float) $metrics->max_drawdown)->toBe($expectedDrawdown)
+        ->and($metrics->max_drawdown_end_date->toDateString())->toBe($expectedTrough)
+        ->and((float) $backtest->dailySnapshots()->where('date', $expectedTrough)->value('nav'))->toEqual(100 * (1 + $expectedDrawdown));
+})->with([
+    'Thursday signal and Thursday close' => [4, false, [
+        ['2024-01-08', 'A', 100, 100], ['2024-01-11', 'B', 50, 200], ['2024-01-18', 'A', 100, 100],
+    ], -0.20, '2024-01-19'],
+    'Thursday signal and Friday close' => [4, true, [
+        ['2024-01-09', 'A', 100, 100], ['2024-01-12', 'B', 50, 160], ['2024-01-19', 'A', 80, 100],
+    ], -0.28, '2024-01-15'],
+    'Friday signal and Friday close' => [5, false, [
+        ['2024-01-08', 'A', 100, 100],
+    ], -0.20, '2024-01-12'],
+]);
+
 // ==========================================================================
 // DEMERGER EXITS
 // ==========================================================================

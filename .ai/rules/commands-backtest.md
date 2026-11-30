@@ -37,11 +37,11 @@ Include Total Market and Microcap 250. Read membership flags on the requested pr
 ## Include both trust series in custom Allcap
 Custom Allcap includes non-ETF EQ, BE, RR, and IV instruments from their actual quote dates, including dates before an official index entry. Daily imports and historical repairs must set the same Allcap flag. Heartbeats use the stored flag and available metrics. Official indices require their own sourced membership dates.
 
-## Import daily F&O membership from an extracted NSE UDiFF CSV
-Use the uploaded `fno.csv` for the requested date, including zero-volume stock contracts. Reject ZIP content even when the filename ends in `.csv`. Match dated symbol changes and validate all matches before updating price flags in one transaction. Use `NseIndexEnum::FNO_IGNORED_DATES` for the approved special session. Leave missing dates unavailable. The daily command needs no network access, archive downloads, or saved-source replay.
-
 ## Use the maintained constituent table for daily membership
 `backtest:import-constituents` reads `backtest_nse_index_constituents`. Downloads and master-table maintenance happen outside the daily process. Update one price date atomically and report members without a matching price. The full-table rebuild command `backtest:refresh-nse-index-constituents` is retired. Do not rebuild the master from price flags.
 
 ## Start expanded membership on 16 November 2026
 `NseIndexMembership` and `config/nse_index_memberships.php` define display and daily indices. Keep the approved screener and backtest choices in `NseIndexEnum`. New membership flags are non-null booleans with a false default. The initial expansion starts on 2026-11-16. Leave each flag false before its own start date. Add only new master keys and flags when extending coverage. Audit existing memberships without rewriting them. Stock pills, constituent pages, and exports use dated price flags.
+
+## Allow an earlier F&O file when the daily NSE release is delayed
+Use the extracted UDiFF CSV explicitly supplied for the process date. A single earlier trade date supplies provisional membership until the admin uploads and applies a replacement. Report the source date, validate expiries on that date, include zero-volume stock contracts and resolve renames onto the process date’s prices. Validate every match before replacing the flags and refreshing any existing F&O heartbeat in one transaction. Reject ZIP content, preserve the approved special-session exclusion and leave dates without a supplied file unavailable.

@@ -610,8 +610,8 @@ function stepButtonLabel(step: AdminProcessStep): string {
         return 'Adding to queue...';
     }
 
-    if (step.key === 'import-indices' && step.status === 'completed') {
-        return 'Import indices again';
+    if (step.status === 'completed') {
+        return `${step.name} again`;
     }
 
     if (step.status === 'failed') {

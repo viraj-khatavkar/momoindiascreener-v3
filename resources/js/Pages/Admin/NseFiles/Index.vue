@@ -7,6 +7,7 @@
             </PageHeader>
             <Link
                 href="/admin/nse-files/create"
+                :data="{ date: selectedDate }"
                 class="rounded-md bg-purple-600 px-3 py-2 text-sm font-semibold text-white shadow-xs hover:bg-purple-500 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-purple-600"
             >
                 Upload NSE File
@@ -46,13 +47,14 @@ import PageHeader from '@/Components/PageHeader.vue';
 import TextInput from '@/Components/Form/TextInput.vue';
 import type { SelectOption } from '@/types/SelectOption';
 
-defineProps<{
+const props = defineProps<{
     files: string[];
     fileNames: SelectOption[];
+    selectedDate: string;
 }>();
 
 const form = useForm({
-    date: '',
+    date: props.selectedDate,
 });
 
 function applyFilter() {

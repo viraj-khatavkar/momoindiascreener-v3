@@ -45,16 +45,9 @@ class SerializeAdminProcessRunAction
                 $hasActiveStep,
                 $hasStartedStepAfterInstrumentCheck,
             ): array {
-                $isIndexReimport = $step->key === 'import-indices'
-                    && $step->status === AdminProcessStepStatusEnum::Completed;
                 $priorStepsComplete = $firstIncompleteStep === null
                     || $firstIncompleteStep->position >= $step->position;
-                $canRun = ! $hasActiveStep
-                    && $priorStepsComplete
-                    && ($isIndexReimport || in_array($step->status, [
-                        AdminProcessStepStatusEnum::Pending,
-                        AdminProcessStepStatusEnum::Failed,
-                    ], true));
+                $canRun = ! $hasActiveStep && $priorStepsComplete && $step->hasRunnableStatus();
 
                 $durationEnd = $step->completed_at
                     ?? ($step->started_at ? now() : null);

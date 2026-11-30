@@ -39,6 +39,7 @@ const currentYear = dayjs().format('YYYY');
 
 const footerNavigation = [
     { name: 'About', href: '/about' },
+    { name: 'Backtest methodology', href: '/backtests/methodology' },
     { name: 'Privacy Policy', href: '/privacy-policy' },
     { name: 'Refund Policy', href: '/refund-policy' },
     { name: 'Terms', href: '/terms-conditions' },
