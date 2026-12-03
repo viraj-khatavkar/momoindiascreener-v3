@@ -16,7 +16,9 @@
         "laravel/tinker": "^3.0",
         "laraveldaily/laravel-invoices": "^4.1",
         "razorpay/razorpay": "^2.9",
-        "spatie/simple-excel": "^3.8"
+        "spatie/simple-excel": "^3.8",
+        "symfony/http-client": "^7.4 || ^8.0",
+        "symfony/postmark-mailer": "^7.4 || ^8.0"
     },
     "require-dev": {
         "driftingly/rector-laravel": "^2.1",
