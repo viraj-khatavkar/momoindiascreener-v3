@@ -2,7 +2,7 @@
 <x-mail::message>
 # Hello {{ $user->name }}!
 
-Your momoindiascreener.in subscription has expired as of today.
+Your momoindiascreener.in subscription has expired.
 
 I am sad to see you go.
 

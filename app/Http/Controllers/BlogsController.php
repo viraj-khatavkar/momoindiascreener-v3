@@ -14,7 +14,7 @@ class BlogsController extends Controller
         $blogs = Blog::query()
             ->where('is_published', true)
             ->latest('published_at')
-            ->paginate(20);
+            ->paginate(20, ['id', 'title', 'slug', 'excerpt', 'featured_image', 'is_paid', 'published_at']);
 
         return inertia('Blogs/Index', [
             'blogs' => $blogs,

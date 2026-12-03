@@ -74,7 +74,7 @@ import type { Blog } from '@/types/app/Models/Blog';
 
 defineProps<{
     blogs: {
-        data: Blog[];
+        data: Pick<Blog, 'id' | 'title' | 'slug' | 'excerpt' | 'featured_image' | 'is_paid' | 'published_at'>[];
         links: { url: string | null; label: string; active: boolean }[];
     };
 }>();

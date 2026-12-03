@@ -21,6 +21,34 @@ it('shows the index page to guests', function () {
         ->assertInertia(fn ($page) => $page->component('Blogs/Index'));
 });
 
+it('returns only the listing fields for a paid article', function (bool $signedIn) {
+    $blog = Blog::factory()->published()->create([
+        'is_paid' => true,
+        'content' => 'This text belongs in the subscriber article.',
+        'featured_image' => '/images/article-cover.jpg',
+    ]);
+    if ($signedIn) {
+        $this->actingAs(User::factory()->create());
+    }
+
+    $this->get('/blogs')
+        ->assertOk()
+        ->assertDontSee($blog->content)
+        ->assertInertia(fn ($page) => $page
+            ->has('blogs.data', 1)
+            ->has('blogs.data.0', fn ($summary) => $summary
+                ->where('id', $blog->id)
+                ->where('title', $blog->title)
+                ->where('slug', $blog->slug)
+                ->where('excerpt', $blog->excerpt)
+                ->where('featured_image', $blog->featured_image)
+                ->where('is_paid', true)
+                ->has('published_at')
+                ->missing('content')
+            )
+        );
+})->with(['guest' => false, 'unpaid member' => true]);
+
 it('shows a free blog to guests', function () {
     $blog = Blog::factory()->published()->free()->create();
 
@@ -64,7 +92,8 @@ it('allows paid users to access a paid blog', function () {
 
     $this->actingAs($user)
         ->get("/blogs/{$blog->slug}")
-        ->assertOk();
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page->where('blog.content', $blog->content));
 });
 
 it('allows newsletter paid users to access a paid blog', function () {
@@ -73,7 +102,8 @@ it('allows newsletter paid users to access a paid blog', function () {
 
     $this->actingAs($user)
         ->get("/blogs/{$blog->slug}")
-        ->assertOk();
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page->where('blog.content', $blog->content));
 });
 
 it('returns 404 for unpublished blogs', function () {
