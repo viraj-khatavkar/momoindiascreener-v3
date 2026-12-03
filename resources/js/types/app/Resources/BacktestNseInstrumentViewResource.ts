@@ -53,6 +53,6 @@ export interface BacktestNseInstrumentViewResource {
     marketcap: string;
     series: string;
     beta: number;
-    median_volume_one_year: number;
+    median_volume_one_year_rupees: number | null;
     indices: { name: string; slug: string; url: string }[];
 }

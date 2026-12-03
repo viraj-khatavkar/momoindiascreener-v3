@@ -87,13 +87,17 @@
                 <div class="col-span-2 min-w-0 rounded-xl border border-teal-100 bg-teal-50/60 p-4 sm:col-span-1 sm:p-5">
                     <dt class="flex items-center gap-2 text-xs font-medium text-teal-800 sm:text-sm">
                         <ChartBarIcon class="size-4 shrink-0" aria-hidden="true" />
-                        Daily traded value
+                        Median daily volume (1Y)
                     </dt>
                     <dd class="mt-2">
                         <p class="text-lg font-semibold text-teal-950 tabular-nums sm:text-xl">
-                            {{ formatPrice(instrument.median_volume_one_year) }} crore
+                            {{
+                                instrument.median_volume_one_year_rupees === null
+                                    ? '—'
+                                    : formatCurrencyShort(instrument.median_volume_one_year_rupees)
+                            }}
                         </p>
-                        <p class="mt-1 text-xs leading-5 text-gray-600">Median over the past year</p>
+                        <p class="mt-1 text-xs leading-5 text-gray-600">Daily traded value in rupees over the past year</p>
                     </dd>
                 </div>
             </dl>
@@ -489,6 +493,7 @@
 import InstrumentHistoryCharts from '@/Components/Charts/InstrumentHistoryCharts.vue';
 import type { BacktestNseInstrumentViewResource } from '@/types/app/Resources/BacktestNseInstrumentViewResource';
 import { formatDate } from '@/utils';
+import { formatCurrencyShort } from '@/utils/format';
 import type { InstrumentHistoryRecord } from '@/types/InstrumentHistoryRecord';
 import { Tab, TabGroup, TabList, TabPanel, TabPanels } from '@headlessui/vue';
 import {

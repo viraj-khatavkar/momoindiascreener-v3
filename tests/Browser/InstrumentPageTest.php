@@ -94,6 +94,8 @@ it('keeps instrument data readable with tabs for company events', function (int 
         ->resize($width, $height)
         ->assertSee('Alpha Industries')
         ->assertSee('Data as of 31 Jul 2026')
+        ->assertSeeIn('#instrument-top', 'Median daily volume (1Y)')
+        ->assertSeeIn('#instrument-top', '₹2.00 Cr')
         ->assertSeeIn('#returns', '-6.50%')
         ->assertSeeIn('#returns dd.text-gray-600 >> nth=0', '0.00%')
         ->assertSeeIn('#returns', '+12.34%')
@@ -130,6 +132,20 @@ it('keeps instrument data readable with tabs for company events', function (int 
 })->with([
     'desktop' => [1440, 1000],
     'mobile' => [390, 844],
+]);
+
+it('displays the latest one-year median daily volume at the appropriate rupee scale', function (?int $median, string $expected) {
+    createScreenResultRow('ALPHA', 'Alpha Industries', '2026-08-03', ['median_volume_one_year' => $median]);
+
+    $page = visit('/instruments/ALPHA')->assertSee('Data as of 03 Aug 2026');
+    $value = $page->text('#instrument-top dt:has-text("Median daily volume (1Y)") + dd > p:first-child');
+
+    expect(trim($value))->toBe($expected);
+})->with([
+    'lakhs' => [1_250_000, '₹12.50 L'],
+    'below the old crore rounding threshold' => [12_345, '₹12,345'],
+    'zero turnover' => [0, '₹0'],
+    'missing turnover' => [null, '—'],
 ]);
 
 it('updates the instrument and its deferred data after a search', function () {

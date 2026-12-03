@@ -76,7 +76,7 @@ class BacktestNseInstrumentViewResource extends JsonResource
             'marketcap' => is_null($this->marketcap) ? '-' : Number::format($this->marketcap),
             'series' => $this->series ?? '-',
             'beta' => round($this->beta, 2),
-            'median_volume_one_year' => round($this->median_volume_one_year / 10000000, 2),
+            'median_volume_one_year_rupees' => $this->median_volume_one_year,
             'indices' => NseIndexMembership::all()
                 ->reject(fn (NseIndexMembership $index): bool => $index->value === NseIndexEnum::NIFTY_ETF->value)
                 ->filter(fn (NseIndexMembership $index): bool => (bool) $this->{$index->isIndexFieldName()})
