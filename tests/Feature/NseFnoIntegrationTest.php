@@ -30,12 +30,16 @@ it('offers F&O uploads on the existing NSE Files page and stores a dated CSV', f
             ->where('selectedDate', '2026-10-30')
             ->where('fileNames', fn ($options) => collect($options)->contains(fn ($option) => $option['id'] === 'fno' && $option['name'] === 'F&O membership')));
 
-    $csv = "TradDt,FinInstrmTp,TckrSymb,XpryDt\n".str_repeat("2026-10-30,STF,MEMBER,2026-11-24\n", 210000);
+    $header = "TradDt,FinInstrmTp,TckrSymb,XpryDt\n";
+    $row = "2026-10-30,STF,MEMBER,2026-11-24\n";
+    $bodyBytes = 20 * 1024 * 1024 - strlen($header);
+    $csv = $header.str_repeat($row, intdiv($bodyBytes, strlen($row))).str_repeat("\n", $bodyBytes % strlen($row));
     $this->post('/admin/nse-files', [
         'filename' => 'fno', 'date' => '2026-10-30',
         'file' => UploadedFile::fake()->createWithContent('BhavCopy_NSE_FO.csv', $csv),
     ])->assertSessionHasNoErrors()->assertRedirect('/admin/nse-files?date=2026-10-30');
     Storage::assertExists('uploads/2026-10-30/fno.csv');
+    expect(Storage::size('uploads/2026-10-30/fno.csv'))->toBe(20 * 1024 * 1024);
 
     $saved = Storage::get('uploads/2026-10-30/fno.csv');
     expect($saved)->toBe($csv);

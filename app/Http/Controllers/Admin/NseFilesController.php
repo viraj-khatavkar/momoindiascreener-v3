@@ -10,6 +10,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Number;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Inertia\Response;
@@ -33,10 +34,15 @@ class NseFilesController extends Controller
     public function create(Request $request): Response
     {
         $validated = $request->validate(['date' => ['nullable', 'date_format:Y-m-d']]);
+        $maxBytes = UploadedFile::getMaxFilesize();
 
         return inertia('Admin/NseFiles/Create', [
             'fileNames' => NseFileEnum::resolveDisplayableValueList(),
             'selectedDate' => $validated['date'] ?? now()->toDateString(),
+            'uploadLimit' => $maxBytes === PHP_INT_MAX ? null : [
+                'bytes' => $maxBytes,
+                'label' => Number::fileSize($maxBytes, maxPrecision: 2),
+            ],
         ]);
     }
 

@@ -32,18 +32,22 @@
                     <label for="file" class="block text-sm/6 font-medium text-gray-900">
                         File
                     </label>
+                    <p id="file-hint" class="text-sm text-gray-600">CSV files<span v-if="uploadLimit"> up to {{ uploadLimit.label }}</span>.</p>
                     <div class="mt-2">
                         <input
                             type="file"
                             id="file"
                             name="file"
                             accept=".csv"
+                            :aria-describedby="form.errors.file ? 'file-hint file-error' : 'file-hint'"
                             class="block w-full rounded-md bg-white px-3 py-1.5 text-base text-gray-900 outline-1 -outline-offset-1 outline-gray-300 focus:outline-2 focus:-outline-offset-2 focus:outline-purple-600 sm:text-sm/6"
                             @change="onFileChange"
                         />
                     </div>
                     <p
                         v-if="form.errors.file"
+                        id="file-error"
+                        role="alert"
                         class="mt-2 text-sm text-red-600"
                     >
                         {{ form.errors.file }}
@@ -79,6 +83,7 @@ import type { SelectOption } from '@/types/SelectOption';
 const props = defineProps<{
     fileNames: SelectOption[];
     selectedDate: string;
+    uploadLimit: { bytes: number; label: string } | null;
 }>();
 
 const form = useForm({
@@ -90,9 +95,15 @@ const form = useForm({
 function onFileChange(e: Event) {
     const target = e.target as HTMLInputElement;
     form.file = target.files?.[0] ?? null;
+    form.clearErrors('file');
 }
 
 function store() {
+    if (props.uploadLimit && form.file && form.file.size > props.uploadLimit.bytes) {
+        form.setError('file', `Choose a CSV file of ${props.uploadLimit.label} or smaller.`);
+        return;
+    }
+
     form.post('/admin/nse-files');
 }
 </script>
