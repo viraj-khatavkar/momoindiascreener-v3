@@ -5,6 +5,7 @@ namespace App\Console\Commands\Backtest;
 use App\Models\BacktestNseInstrumentPrice;
 use Illuminate\Console\Command;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Facades\DB;
 
 class CalculateTPercentCommand extends Command
 {
@@ -20,7 +21,7 @@ class CalculateTPercentCommand extends Command
      *
      * @var string
      */
-    protected $description = 'Command description';
+    protected $description = 'Calculate daily returns from the latest prior adjusted close';
 
     /**
      * Execute the console command.
@@ -37,28 +38,30 @@ class CalculateTPercentCommand extends Command
             return Command::FAILURE;
         }
 
-        $backtestNseInstrumentPrices = BacktestNseInstrumentPrice::query()
+        $prices = BacktestNseInstrumentPrice::query()
+            ->select('id', 'close_adjusted')
             ->where('date', $date)
-            ->when($symbol !== null, fn (Builder $query): Builder => $query->where('symbol', $symbol))
-            ->get();
+            ->when($symbol !== null, fn (Builder $query): Builder => $query->where('symbol', $symbol));
+        $previousClose = BacktestNseInstrumentPrice::query()
+            ->from($prices->getModel()->getTable(), 'previous')
+            ->select('previous.close_adjusted')
+            ->whereColumn('previous.symbol', $prices->qualifyColumn('symbol'))
+            ->where('previous.date', '<', $date)
+            // Match the (symbol, date) index so MySQL can stop at the latest quote.
+            ->orderByDesc('previous.symbol')
+            ->orderByDesc('previous.date')
+            ->limit(1);
+        $prices->addSelect(['previous_close' => $previousClose]);
 
-        foreach ($backtestNseInstrumentPrices as $backtestNseInstrumentPrice) {
-            $yesterdayPrice = BacktestNseInstrumentPrice::query()
-                ->where('symbol', $backtestNseInstrumentPrice->symbol)
-                ->where('date', '<', $date)
-                ->orderBy('date', 'desc')
-                ->first();
+        DB::transaction(function () use ($prices): void {
+            foreach ($prices->lazyById(500) as $price) {
+                $dailyReturn = $price->previous_close === null ? 0 : $price->close_adjusted / $price->previous_close - 1;
 
-            if (is_null($yesterdayPrice)) {
-                $dailyReturn = 0;
-            } else {
-                $dailyReturn = $backtestNseInstrumentPrice->close_adjusted / $yesterdayPrice->close_adjusted - 1;
+                $price->t_percent = $dailyReturn * 100;
+                $price->t_percent_raw = $dailyReturn;
+                $price->save();
             }
-
-            $backtestNseInstrumentPrice->t_percent = $dailyReturn * 100;
-            $backtestNseInstrumentPrice->t_percent_raw = $dailyReturn;
-            $backtestNseInstrumentPrice->save();
-        }
+        });
 
         return Command::SUCCESS;
     }

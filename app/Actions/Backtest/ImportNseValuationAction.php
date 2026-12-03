@@ -34,31 +34,31 @@ class ImportNseValuationAction
 
         $prices = BacktestNseInstrumentPrice::query()
             ->where('date', $date)
-            ->get(['id', 'symbol', 'series']);
+            ->toBase();
 
-        if ($prices->isEmpty()) {
+        if (! $prices->exists()) {
             throw new InvalidArgumentException("Import instruments for {$date} before you run this command.");
         }
 
         $values = $this->readValues(Storage::disk('local')->path($path), $date, $file);
-        $pricesByKey = $prices->groupBy(fn (BacktestNseInstrumentPrice $price): string => $file === NseFileEnum::Marketcap
-            ? "{$price->symbol}|{$price->series}"
-            : $price->symbol);
-        $matchedKeys = array_intersect(array_keys($values), $pricesByKey->keys()->all());
 
-        if ($matchedKeys === []) {
-            throw new InvalidArgumentException('No file rows match the imported instruments for this date.');
-        }
-
-        return DB::transaction(function () use ($values, $pricesByKey, $file, $matchedKeys): array {
+        return DB::transaction(function () use ($prices, $values, $file): array {
             $matched = 0;
+            $matchedKeys = [];
 
-            foreach ($matchedKeys as $key) {
-                $priceIds = $pricesByKey->get($key)->pluck('id')->all();
-                BacktestNseInstrumentPrice::query()
-                    ->whereIn('id', $priceIds)
-                    ->update([$file->value => $values[$key]]);
-                $matched += count($priceIds);
+            foreach ((clone $prices)->select('id', 'symbol', 'series')->lazyById(500) as $price) {
+                $key = $file === NseFileEnum::Marketcap ? "{$price->symbol}|{$price->series}" : $price->symbol;
+                if (! array_key_exists($key, $values)) {
+                    continue;
+                }
+
+                (clone $prices)->where('id', $price->id)->update([$file->value => $values[$key]]);
+                $matchedKeys[$key] = true;
+                $matched++;
+            }
+
+            if ($matched === 0) {
+                throw new InvalidArgumentException('No file rows match the imported instruments for this date.');
             }
 
             return ['matched' => $matched, 'unmatched' => count($values) - count($matchedKeys)];

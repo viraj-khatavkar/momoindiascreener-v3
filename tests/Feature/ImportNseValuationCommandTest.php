@@ -1,10 +1,36 @@
 <?php
 
 use App\Models\BacktestNseInstrumentPrice;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Storage;
 
 beforeEach(function () {
     Storage::fake('local');
+});
+
+it('matches prices across batches without hydrating instrument models', function () {
+    $date = '2026-12-02';
+    $first = createBacktestPriceRow('FIRST', $date, ['series' => 'EQ', 'marketcap' => 5]);
+    $attributes = $first->getAttributes();
+    unset($attributes['id']);
+    $rows = [];
+    foreach (range(1, 500) as $i) {
+        $rows[] = ['symbol' => "FILL{$i}"] + $attributes;
+    }
+    BacktestNseInstrumentPrice::query()->insert($rows);
+    $last = createBacktestPriceRow('LAST', $date, ['series' => 'BE', 'marketcap' => 5]);
+    Storage::put("uploads/{$date}/marketcap.csv", "Trade Date,Symbol,Series,Market Cap(Rs.)\n02 DEC 2026,FIRST,EQ,0\n02 DEC 2026,LAST,BE,NA\n02 DEC 2026,ABSENT,EQ,10000000\n");
+
+    $retrieved = 'eloquent.retrieved: '.BacktestNseInstrumentPrice::class;
+    Event::fake([$retrieved]);
+    $this->artisan('backtest:import-marketcap', ['--date' => $date])
+        ->expectsOutputToContain('2 price rows. 1 file rows had no matching price row.')
+        ->assertSuccessful();
+    Event::assertNotDispatched($retrieved);
+
+    expect($first->fresh()->marketcap)->toBe(0)
+        ->and($last->fresh()->marketcap)->toBeNull()
+        ->and(BacktestNseInstrumentPrice::whereDate('date', $date)->where('marketcap', 5)->count())->toBe(500);
 });
 
 it('imports market cap in crores for the matching date symbol and series and can run again', function () {
