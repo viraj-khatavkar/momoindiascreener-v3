@@ -11,5 +11,5 @@ Get the user's agreement before connecting to Chrome. A request to use the Chrom
 
 In NodeREPL, import `setupBrowserRuntime` from the absolute path to `~/.codex/plugins/cache/openai-bundled/chrome/<installed-version>/scripts/browser-client.mjs` and keep the runtime it returns. Find the entry with `type === 'extension'` and `family === 'chrome'` in `await runtime.browsers.list()`. Select it with `const browser = await runtime.browsers.get(entry.id)`, name the session with `await browser.nameSession('🔎 Task')`, and read `await browser.documentation()`. Pass the matching entry from `await browser.user.openTabs()` to `await browser.user.claimTab(tab)`, or use `await browser.tabs.new()` for a new tab.
 
-## Check the code before connecting to Forge
-Check local code, configuration, and tests first when explaining how the application works. Connect to Forge for a requested live check or when the answer depends on server state that local checks cannot establish.
+## Require an explicit request before using SSH
+Use local code, Git history and local tests for project investigations. Connect to a server over SSH only when the user explicitly asks for work on that server in the current task. This applies to Forge, production, beta and read-only checks. If server access is needed, ask first and wait for the user’s explicit authorization.
