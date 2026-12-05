@@ -230,11 +230,11 @@
 
                 <div class="border-t border-slate-100 px-5 py-3">
                     <Link
-                        href="/admin/users?is_paid=1"
+                        href="/admin/subscription-expiries"
                         class="inline-flex items-center gap-1 text-sm font-semibold text-purple-700 hover:text-purple-900"
                         prefetch
                     >
-                        Review paid users
+                        View subscription expiries
                         <ArrowRightIcon class="size-4" aria-hidden="true" />
                     </Link>
                 </div>

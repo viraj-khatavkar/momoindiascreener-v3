@@ -17,6 +17,7 @@ use App\Http\Controllers\Admin\ProcessRunsController;
 use App\Http\Controllers\Admin\ProcessRunUpdatesController;
 use App\Http\Controllers\Admin\ProcessStepRunController;
 use App\Http\Controllers\Admin\ProcessStepSymbolChangesController;
+use App\Http\Controllers\Admin\SubscriptionExpiriesController;
 use App\Http\Controllers\Admin\UsersController;
 use Illuminate\Support\Facades\Route;
 
@@ -25,6 +26,7 @@ Route::get('/', DashboardController::class)->name('admin.dashboard');
 Route::get('/users', [UsersController::class, 'index'])->name('admin.users.index');
 Route::get('/users/download', [UsersController::class, 'download'])->name('admin.users.download');
 Route::post('/users/{user}/ghost', [GhostingController::class, 'store'])->name('admin.users.ghost');
+Route::get('/subscription-expiries', SubscriptionExpiriesController::class)->name('admin.subscription-expiries');
 
 Route::get('/orders', [OrdersController::class, 'index'])->name('admin.orders.index');
 Route::get('/orders/download', [OrdersController::class, 'download'])->name('admin.orders.download');

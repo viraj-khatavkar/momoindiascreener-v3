@@ -127,6 +127,7 @@ import {
     BanknotesIcon,
     Bars3Icon,
     BriefcaseIcon,
+    CalendarDaysIcon,
     CircleStackIcon,
     NewspaperIcon,
     PlayCircleIcon,
@@ -158,7 +159,11 @@ const navigationSections = computed(() => [
     },
     {
         name: 'Customers',
-        items: [navigationItem('Users', '/admin/users', UsersIcon), navigationItem('Orders', '/admin/orders', ShoppingBagIcon)],
+        items: [
+            navigationItem('Users', '/admin/users', UsersIcon),
+            navigationItem('Subscription expiries', '/admin/subscription-expiries', CalendarDaysIcon),
+            navigationItem('Orders', '/admin/orders', ShoppingBagIcon),
+        ],
     },
     {
         name: 'Operations',

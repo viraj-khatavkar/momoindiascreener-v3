@@ -407,6 +407,12 @@ const adminNavigation = computed(() => [
         current: page.url.startsWith('/admin/users'),
     },
     {
+        name: 'Subscription expiries',
+        href: '/admin/subscription-expiries',
+        initial: 'S',
+        current: page.url.startsWith('/admin/subscription-expiries'),
+    },
+    {
         name: 'Orders',
         href: '/admin/orders',
         initial: 'O',
