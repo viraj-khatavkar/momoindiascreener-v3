@@ -1,14 +1,14 @@
 <template>
     <button
         type="button"
-        class="group/th flex w-full cursor-pointer items-center gap-1"
-        :class="align === 'right' ? 'justify-end' : 'justify-start'"
+        class="group/th w-full cursor-pointer whitespace-nowrap"
+        :class="align === 'right' ? 'text-right' : 'text-left'"
         @click="$emit('toggle')"
     >
         <span><slot /></span>
-        <ChevronDownIcon v-if="direction === 'desc'" class="h-4 w-4 shrink-0 text-purple-600" />
-        <ChevronUpIcon v-else-if="direction === 'asc'" class="h-4 w-4 shrink-0 text-purple-600" />
-        <ChevronUpDownIcon v-else class="h-4 w-4 shrink-0 text-gray-400 opacity-0 group-hover/th:opacity-100" />
+        <ChevronDownIcon v-if="direction === 'desc'" class="ml-1 inline-block h-4 w-4 align-middle text-purple-600" />
+        <ChevronUpIcon v-else-if="direction === 'asc'" class="ml-1 inline-block h-4 w-4 align-middle text-purple-600" />
+        <ChevronUpDownIcon v-else class="ml-1 inline-block h-4 w-4 align-middle text-gray-400 opacity-0 group-hover/th:opacity-100" />
     </button>
 </template>
 

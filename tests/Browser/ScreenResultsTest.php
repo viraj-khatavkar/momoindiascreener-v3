@@ -5,6 +5,47 @@ use App\Models\BacktestNseInstrument;
 use App\Models\Screen;
 use App\Models\User;
 
+it('selects the company name and symbol as separate spreadsheet cells', function (bool $mobile) {
+    $screen = Screen::factory()->create($mobile ? ['id' => Screen::PUBLIC_SCREENS[0]] : []);
+    createScreenResultRow('ALPHA', 'Zenith Industries & Finance', '2026-07-31', ['sharpe_return_one_year' => 20]);
+    createScreenResultRow('BETA', 'Acme Limited', '2026-07-31', ['sharpe_return_one_year' => 10]);
+
+    if ($mobile) {
+        $page = visit('/screens/'.$screen->id)->resize(390, 844)->press('Table view');
+    } else {
+        $this->actingAs($screen->user);
+        $page = visit('/screens/'.$screen->id.'/edit')->resize(1280, 900);
+    }
+
+    $page->assertVisible('table[aria-label="Screen results"]')
+        ->assertSeeIn('td:nth-child(2) a[href="/instruments/ALPHA"]', 'Zenith Industries & Finance')
+        ->assertSeeIn('td:nth-child(3) a[href="/instruments/ALPHA"]', 'ALPHA');
+
+    $selection = $page->script(<<<'JS'
+        (() => {
+            const selection = window.getSelection();
+            selection.selectAllChildren(document.querySelector('table[aria-label="Screen results"]'));
+            const text = selection.toString().trim();
+            selection.removeAllRanges();
+            return text.split(/\r?\n/).map(row => row.split('\t').slice(0, 3));
+        })()
+        JS);
+    expect($selection)->toBe([
+        ['Screen Rank', 'Name', 'Symbol'],
+        ['1', 'Zenith Industries & Finance', 'ALPHA'],
+        ['2', 'Acme Limited', 'BETA'],
+    ]);
+
+    $page->click('th button:has-text("Name")')->assertSee('Name · A to Z');
+    expect($page->text('tbody tr:first-child td:nth-child(3)'))->toBe('BETA');
+    $page->click('th button:has-text("Symbol")')->assertSee('Symbol · A to Z');
+    expect($page->text('tbody tr:first-child td:nth-child(3)'))->toBe('ALPHA');
+
+    if ($mobile) {
+        $page->press('Table view')->assertSee('Row values:');
+    }
+})->with(['saved screen on desktop' => false, 'example screen on mobile' => true]);
+
 it('renders the results grid with formatted values, quick search and custom sort', function () {
     $user = User::factory()->create();
     $screen = Screen::factory()->create([

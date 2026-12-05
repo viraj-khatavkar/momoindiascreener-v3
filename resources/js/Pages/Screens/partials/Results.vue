@@ -50,6 +50,19 @@
                         class="h-11 w-full rounded-md bg-white py-2 pr-3 pl-8 text-base/6 text-gray-900 outline-1 -outline-offset-1 outline-gray-300 placeholder:text-gray-400 focus:outline-2 focus:-outline-offset-2 focus:outline-purple-600 sm:h-10 sm:w-56 sm:text-sm/6"
                     />
                 </div>
+                <button
+                    v-if="displayedRows.length"
+                    type="button"
+                    :aria-pressed="mobileTableView"
+                    class="inline-flex min-h-11 cursor-pointer items-center gap-1.5 rounded-md px-3 py-2 text-sm font-semibold ring-1 ring-inset focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-purple-600 md:hidden"
+                    :class="
+                        mobileTableView ? 'bg-purple-50 text-purple-700 ring-purple-300' : 'bg-white text-gray-900 ring-gray-300 hover:bg-gray-50'
+                    "
+                    @click="mobileTableView = !mobileTableView"
+                >
+                    <TableCellsIcon class="h-4 w-4" aria-hidden="true" />
+                    Table view
+                </button>
                 <template v-if="showActions">
                     <button
                         v-if="availableColumns"
@@ -127,15 +140,14 @@
         </div>
 
         <template v-else>
-            <!-- Desktop Grid -->
-            <div class="mt-4 hidden md:block">
+            <div class="mt-4 md:block" :class="{ hidden: !mobileTableView }">
                 <div class="max-h-[calc(100dvh-8rem)] overflow-auto rounded-lg border border-gray-300">
-                    <table class="min-w-full border-separate border-spacing-0">
+                    <table aria-label="Screen results" class="min-w-full border-separate border-spacing-0">
                         <thead>
                             <tr>
                                 <th
                                     scope="col"
-                                    class="sticky top-0 left-0 z-30 w-20 min-w-20 border-b border-gray-300 bg-gray-50 px-3 py-3 text-left text-sm font-semibold text-gray-900"
+                                    class="sticky top-0 z-20 w-20 min-w-20 border-b border-gray-300 bg-gray-50 px-3 py-3 text-left text-sm font-semibold text-gray-900 md:left-0 md:z-30"
                                 >
                                     <button
                                         type="button"
@@ -148,12 +160,17 @@
                                 </th>
                                 <th
                                     scope="col"
-                                    class="sticky top-0 left-20 z-30 border-r border-b border-gray-300 bg-gray-50 px-3 py-3 text-left text-sm font-semibold text-gray-900"
+                                    class="sticky top-0 z-20 border-b border-gray-300 bg-gray-50 px-3 py-3 text-left text-sm font-semibold text-gray-900"
+                                    :aria-sort="ariaSort('name')"
+                                >
+                                    <SortHeaderButton :direction="sortDirectionFor('name')" @toggle="toggleSort('name')">Name</SortHeaderButton>
+                                </th>
+                                <th
+                                    scope="col"
+                                    class="sticky top-0 z-20 border-r border-b border-gray-300 bg-gray-50 px-3 py-3 text-left text-sm font-semibold text-gray-900 md:left-20 md:z-30"
                                     :aria-sort="ariaSort('symbol')"
                                 >
-                                    <SortHeaderButton :direction="sortDirectionFor('symbol')" @toggle="toggleSort('symbol')">
-                                        Stock
-                                    </SortHeaderButton>
+                                    <SortHeaderButton :direction="sortDirectionFor('symbol')" @toggle="toggleSort('symbol')">Symbol</SortHeaderButton>
                                 </th>
                                 <th
                                     v-for="factor in factorColumns"
@@ -191,7 +208,7 @@
                             <template v-for="row in displayedRows" :key="row.item.id">
                                 <tr class="group hover:bg-gray-50">
                                     <td
-                                        class="sticky left-0 z-10 w-20 min-w-20 border-b border-gray-200 bg-white px-3 py-2.5 text-sm whitespace-nowrap text-gray-500 tabular-nums group-last:border-b-0 group-hover:bg-gray-50"
+                                        class="w-20 min-w-20 border-b border-gray-200 bg-white px-3 py-2.5 text-sm whitespace-nowrap text-gray-500 tabular-nums group-last:border-b-0 group-hover:bg-gray-50 md:sticky md:left-0 md:z-10"
                                     >
                                         <button
                                             type="button"
@@ -204,19 +221,20 @@
                                             {{ row.screenRank }}
                                         </button>
                                     </td>
-                                    <td
-                                        class="sticky left-20 z-10 border-r border-b border-gray-200 bg-white px-3 py-2.5 whitespace-nowrap group-last:border-b-0 group-hover:bg-gray-50"
-                                    >
+                                    <td class="border-b border-gray-200 px-3 py-2.5 text-sm group-last:border-b-0">
                                         <Link
                                             :href="`/instruments/${row.item.symbol}`"
-                                            class="block max-w-44 cursor-pointer text-gray-900 hover:text-purple-600"
+                                            :title="row.item.name"
+                                            class="inline-block max-w-64 truncate align-middle font-medium text-gray-900 hover:text-purple-600"
                                         >
-                                            <span class="block truncate text-sm font-semibold">
-                                                {{ row.item.symbol }}
-                                            </span>
-                                            <span class="block truncate text-xs text-gray-500">
-                                                {{ row.item.name }}
-                                            </span>
+                                            {{ row.item.name }}
+                                        </Link>
+                                    </td>
+                                    <td
+                                        class="border-r border-b border-gray-200 bg-white px-3 py-2.5 text-sm font-semibold whitespace-nowrap text-gray-900 group-last:border-b-0 group-hover:bg-gray-50 md:sticky md:left-20 md:z-10"
+                                    >
+                                        <Link :href="`/instruments/${row.item.symbol}`" class="hover:text-purple-600">
+                                            {{ row.item.symbol }}
                                         </Link>
                                     </td>
                                     <td
@@ -240,7 +258,7 @@
                                     </td>
                                 </tr>
                                 <tr v-if="receiptId === row.item.id" :id="`rank-receipt-${row.item.id}`">
-                                    <td :colspan="2 + factorColumns.length + visibleColumns.length" class="border-b border-gray-200 py-2">
+                                    <td :colspan="3 + factorColumns.length + visibleColumns.length" class="border-b border-gray-200 py-2">
                                         <div class="sticky left-0 w-[min(24rem,85vw)] px-3">
                                             <RankReceipt :item="row.item" :factors="factorColumns" :rank="row.screenRank" :count="results.length" />
                                         </div>
@@ -253,7 +271,7 @@
             </div>
 
             <!-- Mobile View -->
-            <div class="mt-4 md:hidden">
+            <div v-if="!mobileTableView" class="mt-4 md:hidden">
                 <p class="mb-2 text-xs text-gray-500">Row values: {{ mobileValueLabel }}</p>
                 <Disclosure v-for="row in displayedRows" :key="row.item.id" v-slot="{ open }" as="div" class="border-b border-gray-200">
                     <div class="flex items-center gap-1">
@@ -420,6 +438,7 @@ const factorColumns = computed<RankFactor[]>(() => {
 const visibleColumns = computed(() => props.columns.filter((column) => !factorColumns.value.some((factor) => factor.key === column.name)));
 
 const searchQuery = ref('');
+const mobileTableView = ref(false);
 const clientSort = ref<{ column: string; direction: 'asc' | 'desc' } | null>(null);
 const columnsPanelOpen = ref(false);
 const receiptId = ref<number | null>(null);
@@ -437,7 +456,8 @@ watch(
 const sortOptions = computed(() =>
     [
         { id: '', name: 'Screen Rank' },
-        { id: 'symbol', name: 'Stock' },
+        { id: 'name', name: 'Name' },
+        { id: 'symbol', name: 'Symbol' },
         ...factorColumns.value.map((factor) => ({ id: factor.key, name: screenFactorLabel(factor.key) })),
         ...visibleColumns.value.map((column) => ({ id: column.name, name: column.display_name })),
     ].filter((option, index, options) => options.findIndex((item) => item.id === option.id) === index),
