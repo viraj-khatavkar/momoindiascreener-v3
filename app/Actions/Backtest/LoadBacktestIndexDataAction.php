@@ -10,6 +10,13 @@ use Illuminate\Validation\ValidationException;
 
 class LoadBacktestIndexDataAction
 {
+    /**
+     * NSE traded only gold ETFs on this date. Equity indices had no closing price.
+     *
+     * @see https://nsearchives.nseindia.com/content/press/13052010.htm
+     */
+    private const GOLD_ETF_ONLY_SESSION = '2010-05-16';
+
     public function __construct(private BacktestTradingCalendarAction $tradingCalendar) {}
 
     /**
@@ -49,7 +56,9 @@ class LoadBacktestIndexDataAction
             $backtest->index,
             $warmup->keys()->first() ?? $firstDate,
             $firstDate,
-        )->where('date', '<', $firstDate)->pluck('date');
+        )->where('date', '<', $firstDate)
+            ->where('date', '!=', self::GOLD_ETF_ONLY_SESSION)
+            ->pluck('date');
 
         foreach ($warmupMarketDates->merge($tradingDates->map(fn (Carbon $date): string => $date->toDateString())) as $date) {
             if (! array_key_exists($date, $values)) {

@@ -9,12 +9,13 @@ use App\Models\NseIndex;
 use App\Models\User;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
-function cashIndexQuote(string $date, float $close = 100): void
+function cashIndexQuote(string $date, float $close = 100, string $index = 'Nifty 50'): void
 {
     NseIndex::query()->insert([
-        'symbol' => 'Nifty 50', 'slug' => 'nifty-50', 'date' => $date,
+        'symbol' => $index, 'slug' => Str::slug($index), 'date' => $date,
         'open' => $close, 'high' => $close, 'low' => $close, 'close' => $close,
         'points_change' => 0, 'percentage_change' => 0, 'volume' => 0, 'turnover' => 0,
         'price_to_earnings' => 20, 'price_to_book' => 3, 'dividend_yield' => 1.5,
@@ -91,6 +92,32 @@ it('rejects a missing market date inside the DMA warmup instead of substituting 
     expect(fn () => app(StartBacktestRunAction::class)->execute($backtest))
         ->toThrow(ValidationException::class, '2024-01-05');
     expect($backtest->trades()->count())->toBe(0);
+});
+
+it('uses 199 prior Nifty 500 closes across the gold ETF only session for a 200 day DMA', function () {
+    $backtest = Backtest::factory()->create([
+        'index' => 'nifty_allcap',
+        'start_date' => '2011-01-05',
+        'cash_call' => 'full_cash_below_index_dma',
+        'cash_call_index' => 'nifty-500',
+        'cash_call_dma_period' => 200,
+    ]);
+
+    $start = Carbon::parse('2011-01-05');
+    for ($days = 199; $days > 0; $days--) {
+        cashIndexQuote($start->copy()->subWeekdays($days)->toDateString(), index: 'Nifty 500');
+    }
+    createScreenResultRow('GOLDBEES', 'Gold ETF', '2010-05-16');
+    foreach (['2011-01-05', '2011-01-06'] as $date) {
+        createScreenResultRow('A', 'A', $date);
+        cashIndexQuote($date, index: 'Nifty 500');
+    }
+
+    app(StartBacktestRunAction::class)->execute($backtest);
+
+    expect($backtest->refresh()->status)->toBe(BacktestStatusEnum::Completed)
+        ->and($backtest->dailySnapshots()->count())->toBe(2)
+        ->and(NseIndex::query()->where('date', '2010-05-16')->exists())->toBeFalse();
 });
 
 it('checks index data again in the worker before producing trades', function () {
