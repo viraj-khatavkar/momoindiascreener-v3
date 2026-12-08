@@ -22,7 +22,7 @@ class ScreenCsvController extends Controller
 
         return response()->streamDownload(
             fn () => $writer->execute('php://output', $results),
-            str($screen->name)->replace(' ', '_').'.csv',
+            str($screen->name)->replace([' ', '/', '\\'], '_').'.csv',
             ['Content-Type' => 'text/csv'],
         );
     }
