@@ -1,7 +1,7 @@
 <template>
     <footer class="bg-white">
         <div class="mx-auto max-w-7xl overflow-hidden px-6 py-20 sm:py-24 lg:px-8">
-            <nav aria-label="Footer" class="-mb-6 flex flex-wrap justify-center gap-x-12 gap-y-3 text-sm/6">
+            <nav aria-label="Footer" class="-mb-6 flex flex-wrap items-center justify-center gap-x-12 gap-y-3 text-sm/6">
                 <Link
                     v-for="item in footerNavigation"
                     :key="item.name"
@@ -10,6 +10,7 @@
                 >
                     {{ item.name }}
                 </Link>
+                <HolidayTree v-if="holidaySeasonActive" />
             </nav>
             <div class="mt-16 flex justify-center gap-x-10">
                 <a
@@ -31,10 +32,12 @@
 </template>
 
 <script setup lang="ts">
+import { holidaySeasonActive } from '@/utils/holidaySeason';
 import { Link } from '@inertiajs/vue3';
 import dayjs from 'dayjs';
-import { h } from 'vue';
+import { defineAsyncComponent, h } from 'vue';
 
+const HolidayTree = defineAsyncComponent(() => import('@/Components/HolidayTree.vue'));
 const currentYear = dayjs().format('YYYY');
 
 const footerNavigation = [

@@ -5,6 +5,7 @@ import '../css/app.css';
 import AdminLayout from './AdminLayout.vue';
 import AppLayout from './AppLayout.vue';
 import './bootstrap';
+import { useHolidaySeasonClock } from './utils/holidaySeason';
 
 createInertiaApp({
     resolve: (name) => {
@@ -14,7 +15,12 @@ createInertiaApp({
         return page;
     },
     setup({ el, App, props, plugin }) {
-        createApp({ render: () => h(App, props) })
+        createApp({
+            setup() {
+                useHolidaySeasonClock();
+                return () => h(App, props);
+            },
+        })
             .use(plugin)
             .mount(el);
     },

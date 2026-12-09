@@ -2,7 +2,8 @@
     <div class="mx-auto max-w-7xl">
         <Head title="Home" />
 
-        <header class="flex flex-wrap items-center justify-between gap-4 border-b border-gray-200 pb-8">
+        <header class="relative isolate flex flex-wrap items-center justify-between gap-4 border-b border-gray-200 pb-8">
+            <HolidaySnowfall v-if="holidayEffectsEnabled" />
             <div>
                 <p class="text-xs font-semibold tracking-widest text-purple-700 uppercase">Home</p>
                 <h1 class="mt-2 text-3xl font-bold tracking-tight text-gray-900">
@@ -146,9 +147,11 @@
 
 <script setup lang="ts">
 import BacktestProgressBar from '@/Components/BacktestProgressBar.vue';
+import HolidaySnowfall from '@/Components/HolidaySnowfall.vue';
 import ScreenCard from '@/Components/ScreenCard.vue';
 import type { HomeBacktest, HomeScreen } from '@/types/HomePage';
 import { formatDate, formatPercent } from '@/utils/format';
+import { holidayEffectsEnabled } from '@/utils/holidaySeason';
 import { screenSortByDisplayName } from '@/utils/screenSortByDisplayName';
 import { ArrowRightIcon, PlusIcon } from '@heroicons/vue/20/solid';
 import { Head, Link, usePage } from '@inertiajs/vue3';
