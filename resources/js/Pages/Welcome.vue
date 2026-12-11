@@ -27,24 +27,29 @@
                         <h2 id="home-screens-heading" class="text-xl font-semibold text-gray-900">{{ user ? 'Your screens' : 'Example screens' }}</h2>
                         <span class="rounded-full bg-purple-100 px-2.5 py-1 text-xs font-semibold text-purple-700">{{ screenCount }}</span>
                     </div>
-                    <p class="mt-2 text-sm text-gray-600">
+                    <p v-if="user && !isPaid" class="mt-2 text-sm text-gray-600">A paid plan is required to create or open personal screens.</p>
+                    <p v-else class="mt-2 text-sm text-gray-600">
                         {{ user ? 'Your saved filters and ranking rules.' : 'Start with a ready-made set of filters.' }}
                     </p>
                 </div>
                 <div class="flex flex-wrap items-center gap-4">
                     <Link href="/screens" :class="secondaryActionClass">View all screens <ArrowRightIcon class="size-4" aria-hidden="true" /></Link>
-                    <Link v-if="user" href="/screens/create" :class="primaryActionClass">
+                    <Link v-if="isPaid" href="/screens/create" :class="primaryActionClass">
                         <PlusIcon class="size-4" aria-hidden="true" /> Create screen
                     </Link>
+                    <Link v-else-if="user" href="/pricing" :class="secondaryActionClass"
+                        >View plans <ArrowRightIcon class="size-4" aria-hidden="true"
+                    /></Link>
                 </div>
             </div>
 
             <div v-if="screens.length" class="mt-6 grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
-                <ScreenCard v-for="screen in screens" :key="screen.id" :screen="screen" :editable="!!user" />
+                <ScreenCard v-for="screen in screens" :key="screen.id" :screen="screen" :personal="!!user" />
             </div>
             <div v-else class="mt-6 rounded-xl border border-dashed border-gray-300 bg-gray-50 px-6 py-8">
                 <h3 class="font-semibold text-gray-900">{{ user ? 'No screens yet' : 'No example screens yet' }}</h3>
-                <p class="mt-2 text-sm text-gray-600">
+                <p v-if="user && !isPaid" class="mt-2 text-sm text-gray-600">Browse example screens under View all screens.</p>
+                <p v-else class="mt-2 text-sm text-gray-600">
                     {{ user ? 'Create a screen to save the filters you use most.' : 'Example screens will appear here when they are available.' }}
                 </p>
             </div>

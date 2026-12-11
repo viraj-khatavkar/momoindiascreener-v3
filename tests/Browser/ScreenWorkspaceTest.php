@@ -193,7 +193,7 @@ it('shows field errors on the rules tab and keeps the draft after a failed save'
 });
 
 it('finds and sorts personal screens before the examples', function () {
-    $user = User::factory()->create();
+    $user = User::factory()->create(['is_paid' => true]);
     $alpha = Screen::factory()->for($user)->create(['id' => 2000, 'name' => 'Alpha screen', 'updated_at' => now()->subDays(2)]);
     Screen::factory()->for($user)->create(['name' => 'Zeta screen', 'updated_at' => now()->subDay()]);
     Screen::factory()->create(['id' => Screen::PUBLIC_SCREENS[0], 'name' => 'Example screen']);

@@ -4,7 +4,7 @@ use App\Models\Screen;
 use App\Models\User;
 
 it('edits visible columns through the slide-over panel', function () {
-    $user = User::factory()->create();
+    $user = User::factory()->create(['is_paid' => true]);
     $screen = Screen::factory()->create(['user_id' => $user->id]);
 
     createScreenResultRow('ALPHA', 'Alpha Industries', '2026-07-31', ['sharpe_return_one_year' => 42.5]);
@@ -24,7 +24,7 @@ it('edits visible columns through the slide-over panel', function () {
 });
 
 it('discards panel changes on cancel', function () {
-    $user = User::factory()->create();
+    $user = User::factory()->create(['is_paid' => true]);
     $screen = Screen::factory()->create(['user_id' => $user->id]);
 
     createScreenResultRow('ALPHA', 'Alpha Industries', '2026-07-31', ['sharpe_return_one_year' => 42.5]);

@@ -35,7 +35,7 @@ it('offers saves and applies six and three month Sharpe sorting for all screen f
 });
 
 it('shows screen results ordered by the sort factor on the edit page', function () {
-    $user = User::factory()->create();
+    $user = User::factory()->create(['is_paid' => true]);
     $screen = Screen::factory()->create(['user_id' => $user->id]);
 
     createScreenResultRow('ALPHA', 'Alpha Industries', '2026-07-31', ['sharpe_return_one_year' => 12.5]);
@@ -58,7 +58,7 @@ it('shows screen results ordered by the sort factor on the edit page', function 
 });
 
 it('excludes stocks that fail the screen filters', function () {
-    $user = User::factory()->create();
+    $user = User::factory()->create(['is_paid' => true]);
     $screen = Screen::factory()->create(['user_id' => $user->id]);
 
     createScreenResultRow('GOOD', 'Good Stock', '2026-07-31');
@@ -73,7 +73,7 @@ it('excludes stocks that fail the screen filters', function () {
 });
 
 it('returns empty results when no stock passes the filters', function () {
-    $user = User::factory()->create();
+    $user = User::factory()->create(['is_paid' => true]);
     $screen = Screen::factory()->create(['user_id' => $user->id]);
 
     createScreenResultRow('LOWVOL', 'Low Volume Stock', '2026-07-31', ['median_volume_one_year' => 100]);
@@ -85,7 +85,7 @@ it('returns empty results when no stock passes the filters', function () {
 });
 
 it('orders results by combined rank and includes factor ranks for multi-factor screens', function () {
-    $user = User::factory()->create();
+    $user = User::factory()->create(['is_paid' => true]);
     $screen = Screen::factory()->create([
         'user_id' => $user->id,
         'apply_factor_two' => true,
@@ -122,7 +122,7 @@ it('orders results by combined rank and includes factor ranks for multi-factor s
 });
 
 it('blocks editing screens the user does not own', function () {
-    $user = User::factory()->create();
+    $user = User::factory()->create(['is_paid' => true]);
     $screen = Screen::factory()->create();
 
     $this->actingAs($user)

@@ -83,9 +83,16 @@ it('shows an unpaid users saved list and explains the access requirement', funct
     $this->member->update(['is_paid' => false]);
     $page = loginAs($this->member->email)->assertSee('My completed strategy')->assertSee('Your screens')
         ->assertSee('Paid access is needed to open or run your backtests.')->assertSee('View plans')
-        ->assertDontSee('Create backtest')->assertNoJavaScriptErrors();
+        ->assertDontSee('Create backtest')->assertDontSee('Create screen')
+        ->assertPresent('a[aria-label="View plans to open My momentum screen"][href="/pricing"]')->assertNoJavaScriptErrors();
 
     expect($page->script('document.querySelector("a[aria-label=\"View plans to open My completed strategy\"]").getAttribute("href")'))->toBe('/pricing');
+    $page->click('View all screens')->assertPathIs('/screens')->assertSee('My momentum screen')
+        ->assertNotPresent('a[href="/screens/create"]')->assertDontSee('Edit Rules')
+        ->assertPresent('a[aria-label="View plans to open My momentum screen"][href="/pricing"]')
+        ->click('a[aria-label="Open Example Screen 1"]')->assertPathIs('/screens/1')->assertSee('ALPHA')
+        ->click('View all rules')->assertQueryStringHas('tab', 'rules')->assertDontSee('Save and Apply')
+        ->assertNoJavaScriptErrors();
 });
 
 it('opens the holiday surprise on request and remembers when it is hidden', function (int $width, string $expectedPosition, string $motion) {

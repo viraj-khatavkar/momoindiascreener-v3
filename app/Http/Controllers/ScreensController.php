@@ -20,10 +20,12 @@ class ScreensController extends Controller
 {
     public function index(Request $request)
     {
+        $columns = ['id', 'name', 'index', 'sort_by', 'sort_direction', 'updated_at'];
+
         return inertia('Screens/Index', [
             'exportUrl' => $request->user()?->is_paid ? route('screen-exports.index') : null,
-            'publicScreens' => Screen::whereIn('id', Screen::PUBLIC_SCREENS)->get(),
-            'screens' => $request->user()?->screens()->latest('updated_at')->latest('id')->get() ?? [],
+            'publicScreens' => Screen::whereIn('id', Screen::PUBLIC_SCREENS)->get($columns),
+            'screens' => $request->user()?->screens()->latest('updated_at')->latest('id')->get($columns) ?? [],
         ]);
     }
 

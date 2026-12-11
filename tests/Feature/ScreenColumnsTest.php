@@ -4,7 +4,7 @@ use App\Models\Screen;
 use App\Models\User;
 
 it('saves the selected columns and redirects to the edit page', function () {
-    $user = User::factory()->create();
+    $user = User::factory()->create(['is_paid' => true]);
     $screen = Screen::factory()->create(['user_id' => $user->id]);
 
     $this->actingAs($user)
@@ -15,7 +15,7 @@ it('saves the selected columns and redirects to the edit page', function () {
 });
 
 it('allows clearing all columns', function () {
-    $user = User::factory()->create();
+    $user = User::factory()->create(['is_paid' => true]);
     $screen = Screen::factory()->create(['user_id' => $user->id]);
 
     $this->actingAs($user)
@@ -26,7 +26,7 @@ it('allows clearing all columns', function () {
 });
 
 it('rejects column names that are not valid result columns', function () {
-    $user = User::factory()->create();
+    $user = User::factory()->create(['is_paid' => true]);
     $screen = Screen::factory()->create(['user_id' => $user->id]);
     $originalColumns = $screen->columns;
 
@@ -38,7 +38,7 @@ it('rejects column names that are not valid result columns', function () {
 });
 
 it('requires the columns key', function () {
-    $user = User::factory()->create();
+    $user = User::factory()->create(['is_paid' => true]);
     $screen = Screen::factory()->create(['user_id' => $user->id]);
 
     $this->actingAs($user)
@@ -47,7 +47,7 @@ it('requires the columns key', function () {
 });
 
 it('blocks updating columns of screens the user does not own', function () {
-    $user = User::factory()->create();
+    $user = User::factory()->create(['is_paid' => true]);
     $screen = Screen::factory()->create();
     $originalColumns = $screen->columns;
 
@@ -59,7 +59,7 @@ it('blocks updating columns of screens the user does not own', function () {
 });
 
 it('redirects the old columns edit page to the screen edit page', function () {
-    $user = User::factory()->create();
+    $user = User::factory()->create(['is_paid' => true]);
     $screen = Screen::factory()->create(['user_id' => $user->id]);
 
     $this->actingAs($user)

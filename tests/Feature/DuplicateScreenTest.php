@@ -170,7 +170,14 @@ it('offers a copy link on the owners screen only with paid access', function (bo
     $source = Screen::factory()->for($user)->create();
     createScreenResultRow('ALPHA', 'Alpha', '2026-07-31');
 
-    $this->actingAs($user)->get(route('screens.edit', $source))->assertSuccessful()->assertInertia(fn (Assert $page) => $page
+    $response = $this->actingAs($user)->get(route('screens.edit', $source));
+    if (! $paid) {
+        $response->assertRedirect('/pricing');
+
+        return;
+    }
+
+    $response->assertSuccessful()->assertInertia(fn (Assert $page) => $page
         ->component('Screens/Edit')
-        ->where('duplicateUrl', $paid ? route('screens.duplicate', $source) : null));
+        ->where('duplicateUrl', route('screens.duplicate', $source)));
 })->with([false, true]);

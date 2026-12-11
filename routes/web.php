@@ -112,8 +112,7 @@ Route::post('/blogs/{blog:slug}/comments', [BlogCommentsController::class, 'stor
 Route::delete('/comments/{comment}', [BlogCommentsController::class, 'destroy'])->middleware(['auth', 'verified']);
 
 Route::get('/screens', [ScreensController::class, 'index']);
-Route::get('/screens/create', [ScreensController::class, 'create'])->middleware(['auth', 'verified']);
-Route::get('/screens/{screen}', [ScreensController::class, 'show']);
+Route::get('/screens/{screen}', [ScreensController::class, 'show'])->whereNumber('screen');
 
 Route::get('/public-backtests/{backtest}', [BacktestsController::class, 'show'])->name('public-backtests.show');
 Route::get('/public-backtests/{backtest}/benchmark', BacktestBenchmarkController::class)->name('public-backtests.benchmark');
@@ -133,14 +132,6 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::get('/invoices', InvoicesController::class);
     Route::get('/invoices/{order}/download', InvoiceDownloadController::class);
 
-    Route::post('/screens', [ScreensController::class, 'store']);
-    Route::get('/screens/{screen}/edit', [ScreensController::class, 'edit'])->name('screens.edit');
-    Route::put('/screens/{screen}', [ScreensController::class, 'update']);
-    Route::get('/screens/{screen}/columns/edit', [ScreenColumnsController::class, 'edit']);
-    Route::put('/screens/{screen}/columns', [ScreenColumnsController::class, 'update']);
-    Route::delete('/screens/{screen}', [ScreensController::class, 'destroy']);
-    Route::get('/screens/{screen}/csv', ScreenCsvController::class);
-
     // Tools that require a paid subscription.
     Route::middleware(VerifyIsPaid::class)->group(function () {
         Route::inertia('/my-performance', 'MyPerformance', [
@@ -153,6 +144,14 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::post('/screen-exports', [ScreenExportsController::class, 'store'])->name('screen-exports.store');
         Route::get('/screen-exports/{screenExport}/download', ScreenExportDownloadController::class)->name('screen-exports.download');
 
+        Route::get('/screens/create', [ScreensController::class, 'create']);
+        Route::post('/screens', [ScreensController::class, 'store']);
+        Route::get('/screens/{screen}/edit', [ScreensController::class, 'edit'])->name('screens.edit');
+        Route::put('/screens/{screen}', [ScreensController::class, 'update']);
+        Route::get('/screens/{screen}/columns/edit', [ScreenColumnsController::class, 'edit']);
+        Route::put('/screens/{screen}/columns', [ScreenColumnsController::class, 'update']);
+        Route::delete('/screens/{screen}', [ScreensController::class, 'destroy']);
+        Route::get('/screens/{screen}/csv', ScreenCsvController::class);
         Route::post('/screens/{screen}/duplicate', ScreenDuplicateController::class)->name('screens.duplicate');
 
         Route::get('/rebalance-tracker', [RebalanceTrackerController::class, 'index'])->name('rebalance-tracker.index');

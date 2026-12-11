@@ -4,9 +4,10 @@
         <div class="mb-7 flex flex-wrap items-start justify-between gap-4">
             <div>
                 <h1 class="text-3xl font-bold text-gray-900">Screens</h1>
-                <p class="mt-2 text-sm text-gray-600">
+                <p v-if="user && !isPaid" class="mt-2 text-sm text-gray-600">A paid plan is required to create or open personal screens.</p>
+                <p v-else class="mt-2 text-sm text-gray-600">
                     {{
-                        signedIn
+                        user
                             ? 'Find matching stocks. Review results or edit your saved rules.'
                             : 'Explore example screens and view their results and rules.'
                     }}
@@ -20,10 +21,10 @@
                     >Historical ZIP Downloads</Link
                 >
                 <Link
-                    v-if="signedIn"
-                    href="/screens/create"
+                    v-if="user"
+                    :href="isPaid ? '/screens/create' : '/pricing'"
                     class="inline-flex min-h-11 items-center justify-center rounded-lg bg-purple-600 px-4 py-2 text-sm font-semibold text-white hover:bg-purple-500 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-purple-600 sm:min-h-10"
-                    >Create New Screen</Link
+                    >{{ isPaid ? 'Create New Screen' : 'View plans' }}</Link
                 >
             </div>
         </div>
@@ -31,22 +32,20 @@
             <TextInput v-model="filters.search" type="search" label="Search screens" name="screens_search" placeholder="Find by name or universe" />
             <SelectInput v-model="filters.sort" label="Sort screens" name="screens_sort" :options="sortOptions" />
         </div>
-        <section v-if="signedIn" aria-labelledby="your-screens-heading" class="mb-10">
+        <section v-if="user" aria-labelledby="your-screens-heading" class="mb-10">
             <div class="mb-4 flex items-baseline gap-3">
                 <h2 id="your-screens-heading" class="text-xl font-semibold text-gray-900">Your Screens</h2>
                 <span class="text-sm text-gray-500">{{ personalScreens.length }} of {{ screens.length }}</span>
             </div>
             <div v-if="personalScreens.length" class="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-                <ScreenCard v-for="screen in personalScreens" :key="screen.id" :screen="screen" editable show-actions />
+                <ScreenCard v-for="screen in personalScreens" :key="screen.id" :screen="screen" personal show-actions />
             </div>
             <div v-else class="rounded-xl border border-dashed border-gray-300 p-8 text-center">
                 <p class="font-medium text-gray-900">
                     {{ screens.length ? 'No personal screens match your search.' : 'You have no saved screens yet.' }}
                 </p>
                 <p class="mt-2 text-sm text-gray-500">
-                    {{
-                        screens.length ? 'Try another name or clear the search.' : 'Create a screen, or use an example to review how the rules work.'
-                    }}
+                    {{ screens.length ? 'Try another name or clear the search.' : 'Choose an example screen below to review its rules and results.' }}
                 </p>
             </div>
         </section>
@@ -83,15 +82,17 @@ import TextInput from '@/Components/Form/TextInput.vue';
 import SelectInput from '@/Components/Form/SelectInput.vue';
 import type { Screen } from '@/types/app/Models/Screen';
 import { screenSortByDisplayName } from '@/utils/screenSortByDisplayName';
-const props = defineProps<{ screens: Screen[]; publicScreens: Screen[]; exportUrl: string | null }>();
+type ListedScreen = Pick<Screen, 'id' | 'name' | 'index' | 'sort_by' | 'sort_direction' | 'updated_at'>;
+const props = defineProps<{ screens: ListedScreen[]; publicScreens: ListedScreen[]; exportUrl: string | null }>();
 const page = usePage();
-const signedIn = computed(() => Boolean(page.props.auth.user));
+const user = computed(() => page.props.auth.user);
+const isPaid = computed(() => user.value?.is_paid === true);
 const filters = ref(useRemember({ search: '', sort: 'recent' }, 'ScreensList'));
 const sortOptions = [
     { id: 'recent', name: 'Recently updated' },
     { id: 'name', name: 'Name: A to Z' },
 ];
-function filterScreens(screens: Screen[]): Screen[] {
+function filterScreens(screens: ListedScreen[]): ListedScreen[] {
     const query = filters.value.search.trim().toLowerCase();
     return screens
         .filter((screen) => `${screen.name} ${screenSortByDisplayName(screen.index)}`.toLowerCase().includes(query))

@@ -72,7 +72,7 @@ it('hides the copy button from free members on example and private screens', fun
     visit('/screens/'.$source->id)
         ->assertDontSee('Duplicate Screen')
         ->assertNoJavaScriptErrors();
-    visit('/screens/'.$private->id.'/edit')
+    visit('/screens/'.$private->id.'/edit')->assertPathIs('/pricing')
         ->assertDontSee('Duplicate Screen')
         ->assertNoJavaScriptErrors();
 });

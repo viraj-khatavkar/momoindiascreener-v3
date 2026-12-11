@@ -21,7 +21,7 @@ class ScreenFactory extends Factory
     {
         return [
             'name' => fake()->words(3, true),
-            'user_id' => User::factory(),
+            'user_id' => User::factory()->state(['is_paid' => true]),
             'index' => NseIndexEnum::NIFTY_ALLCAP->value,
             'unique_etf_per_index' => false,
             'sort_by' => ScreenSortByOptionEnum::sharpe_return_one_year->value,

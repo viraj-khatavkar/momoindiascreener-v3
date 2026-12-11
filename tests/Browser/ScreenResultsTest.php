@@ -47,7 +47,7 @@ it('selects the company name and symbol as separate spreadsheet cells', function
 })->with(['saved screen on desktop' => false, 'example screen on mobile' => true]);
 
 it('renders the results grid with formatted values, quick search and custom sort', function () {
-    $user = User::factory()->create();
+    $user = User::factory()->create(['is_paid' => true]);
     $screen = Screen::factory()->create([
         'user_id' => $user->id,
         'minimum_return_one_year' => -100,
@@ -84,7 +84,7 @@ it('renders the results grid with formatted values, quick search and custom sort
 });
 
 it('shows an empty state when no stocks match the filters', function () {
-    $user = User::factory()->create();
+    $user = User::factory()->create(['is_paid' => true]);
     $screen = Screen::factory()->create(['user_id' => $user->id]);
 
     createScreenResultRow('LOWVOL', 'Low Volume Stock', '2026-07-31', ['median_volume_one_year' => 100]);
@@ -97,7 +97,7 @@ it('shows an empty state when no stocks match the filters', function () {
 });
 
 it('shows per-factor columns with ranks for multi-factor screens', function () {
-    $user = User::factory()->create();
+    $user = User::factory()->create(['is_paid' => true]);
     $screen = Screen::factory()->create([
         'user_id' => $user->id,
         'apply_factor_two' => true,

@@ -9,7 +9,7 @@ class ScreenPolicy
 {
     public function view(User $user, Screen $screen): bool
     {
-        return $screen->user_id === $user->id || in_array($screen->id, Screen::PUBLIC_SCREENS);
+        return in_array($screen->id, Screen::PUBLIC_SCREENS, true) || $this->update($user, $screen);
     }
 
     public function create(User $user): bool
@@ -19,16 +19,16 @@ class ScreenPolicy
 
     public function duplicate(User $user, Screen $screen): bool
     {
-        return $user->is_paid && $this->view($user, $screen);
+        return $this->create($user) && $this->view($user, $screen);
     }
 
     public function update(User $user, Screen $screen): bool
     {
-        return $screen->user_id === $user->id;
+        return $user->is_paid && $screen->user_id === $user->id;
     }
 
     public function delete(User $user, Screen $screen): bool
     {
-        return $screen->user_id === $user->id;
+        return $this->update($user, $screen);
     }
 }
