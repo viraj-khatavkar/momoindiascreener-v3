@@ -13,7 +13,13 @@ import { Head } from '@inertiajs/vue3';
 import PageHeader from '@/Components/PageHeader.vue';
 
 const amaLinks = [
-
+    { url: 'https://www.youtube.com/watch?v=N9KoqClGvCU', title: 'December 2026 AMA' },
+    { url: 'https://www.youtube.com/watch?v=AiGhmMB8sBA', title: 'October 2026 AMA' },
+    { url: 'https://www.youtube.com/watch?v=oyOZR9aLe9I', title: 'September 2026 AMA' },
+    { url: 'https://www.youtube.com/watch?v=tV3NeYjzwhk', title: 'August 2026 AMA' },
+    { url: 'https://www.youtube.com/watch?v=XvFn_MGZl5M', title: 'July 2026 AMA' },
+    { url: 'https://www.youtube.com/watch?v=LY0BNalSO9M', title: 'June 2026 AMA' },
+    { url: 'https://www.youtube.com/watch?v=ww7lAsMc2uQ', title: 'May 2026 AMA' },
     { url: 'https://www.youtube.com/watch?v=ALN3enQRkf0', title: 'April 2026 AMA' },
     { url: 'https://www.youtube.com/watch?v=qLp0GNAeJvg', title: 'March 2026 AMA' },
     { url: 'https://www.youtube.com/watch?v=Pf2YnxWNBz8', title: 'February 2026 AMA' },
