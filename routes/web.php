@@ -159,6 +159,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::post('/rebalance-tracker/analyze', [RebalanceTrackerController::class, 'analyze'])->name('rebalance-tracker.analyze');
 
         Route::get('/backtests', [BacktestsController::class, 'index']);
+        Route::get('/backtests/results.csv', [BacktestCsvController::class, 'results'])->name('backtests.results.csv');
         Route::get('/backtests/create', [BacktestsController::class, 'create']);
         Route::post('/backtests', [BacktestsController::class, 'store']);
         Route::get('/backtests/{backtest}', [BacktestsController::class, 'show'])->name('backtests.show');

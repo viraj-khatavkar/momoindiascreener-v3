@@ -2,12 +2,22 @@
 
 namespace App\Http\Controllers;
 
+use App\Actions\Backtest\WriteBacktestResultsCsvAction;
 use App\Models\Backtest;
+use Closure;
+use Illuminate\Database\Connection;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class BacktestCsvController extends Controller
 {
+    public function results(Request $request, WriteBacktestResultsCsvAction $writer): StreamedResponse
+    {
+        $user = $request->user();
+
+        return $this->download($user->getConnection(), 'backtest-results.csv', fn ($out) => $writer->execute($user, $out));
+    }
+
     public function __invoke(Request $request, Backtest $backtest, string $type): StreamedResponse
     {
         if ($request->user()->cannot('view', $backtest)) {
@@ -16,27 +26,38 @@ class BacktestCsvController extends Controller
 
         abort_unless(in_array($type, ['trades', 'nav']), 404);
 
-        $filename = str($backtest->name)->replace(' ', '_').'_'.$type.'.csv';
+        $filename = str($backtest->getAttribute('name'))->replace(' ', '_').'_'.$type.'.csv';
 
-        return response()->streamDownload(
-            function () use ($backtest, $type): void {
-                $connection = $backtest->getConnection();
-                if ($connection->getDriverName() === 'mysql' && $connection->transactionLevel() === 0) {
-                    $connection->statement('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ');
-                }
-                $connection->transaction(
-                    fn () => $type === 'trades' ? $this->writeTrades($backtest) : $this->writeNav($backtest),
-                );
-            },
+        return $this->download(
+            $backtest->getConnection(),
             $filename,
-            ['Content-Type' => 'text/csv'],
+            fn ($out) => $type === 'trades' ? $this->writeTrades($backtest, $out) : $this->writeNav($backtest, $out),
         );
     }
 
-    protected function writeTrades(Backtest $backtest): void
+    private function download(Connection $connection, string $filename, Closure $write): StreamedResponse
     {
-        $out = fopen('php://output', 'w');
+        return response()->streamDownload(
+            function () use ($connection, $write): void {
+                if ($connection->getDriverName() === 'mysql' && $connection->transactionLevel() === 0) {
+                    $connection->statement('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ');
+                }
 
+                $out = fopen('php://output', 'w');
+                try {
+                    $connection->transaction(fn () => $write($out));
+                } finally {
+                    fclose($out);
+                }
+            },
+            $filename,
+            ['Content-Type' => 'text/csv', 'X-Accel-Buffering' => 'no'],
+        );
+    }
+
+    /** @param resource $out */
+    protected function writeTrades(Backtest $backtest, $out): void
+    {
         fputcsv($out, [
             'date', 'symbol', 'name', 'type', 'reason', 'quantity', 'raw_price', 'adjusted_price',
             'gross_amount', 'brokerage', 'stt', 'transaction_charges', 'sebi_charges', 'gst', 'stamp_charges',
@@ -66,14 +87,11 @@ class BacktestCsvController extends Controller
                 $trade->realized_pnl_pct,
             ], escape: '');
         }
-
-        fclose($out);
     }
 
-    protected function writeNav(Backtest $backtest): void
+    /** @param resource $out */
+    protected function writeNav(Backtest $backtest, $out): void
     {
-        $out = fopen('php://output', 'w');
-
         fputcsv($out, ['date', 'nav', 'portfolio_value', 'cash', 'total_value', 'holdings_count'], escape: '');
 
         foreach ($backtest->dailySnapshots()->orderBy('date')->lazy() as $snapshot) {
@@ -86,7 +104,5 @@ class BacktestCsvController extends Controller
                 $snapshot->holdings_count,
             ], escape: '');
         }
-
-        fclose($out);
     }
 }

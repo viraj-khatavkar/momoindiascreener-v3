@@ -13,6 +13,14 @@
                 >
                     Backtest methodology
                 </Link>
+                <a
+                    v-if="backtests.length > 0"
+                    href="/backtests/results.csv"
+                    class="inline-flex items-center gap-2 rounded-lg bg-white px-4 py-2.5 text-sm font-semibold text-gray-900 shadow-xs ring-1 ring-gray-300 ring-inset hover:bg-gray-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-purple-600"
+                >
+                    <ArrowDownTrayIcon class="size-4" aria-hidden="true" />
+                    Download all results (CSV)
+                </a>
                 <Link
                     href="/backtests/create"
                     class="inline-flex items-center rounded-lg bg-purple-600 px-5 py-2.5 text-sm font-semibold text-white shadow-xs transition-all duration-200 hover:bg-purple-500 hover:shadow-md"
@@ -194,11 +202,11 @@
 </template>
 
 <script setup lang="ts">
+import { ArrowDownTrayIcon, ChevronDownIcon, ChevronRightIcon, ChevronUpIcon, MagnifyingGlassIcon } from '@heroicons/vue/20/solid';
 import { Head, Link } from '@inertiajs/vue3';
 import { computed, reactive, ref } from 'vue';
-import { MagnifyingGlassIcon, ChevronUpIcon, ChevronDownIcon, ChevronRightIcon } from '@heroicons/vue/20/solid';
-import PageHeader from '@/Components/PageHeader.vue';
 import BacktestProgressBar from '@/Components/BacktestProgressBar.vue';
+import PageHeader from '@/Components/PageHeader.vue';
 import BacktestStrategyRules from '@/Pages/Backtests/partials/BacktestStrategyRules.vue';
 import DuplicateBacktestButton from '@/Pages/Backtests/partials/DuplicateBacktestButton.vue';
 import type { Backtest } from '@/types/app/Models/Backtest';
