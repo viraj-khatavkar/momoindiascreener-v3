@@ -1,6 +1,8 @@
 <?php
 
 use App\Models\User;
+use Illuminate\Auth\Notifications\VerifyEmail;
+use Illuminate\Support\Facades\Notification;
 
 it('shows the register page', function () {
     $this->get('/register')
@@ -26,36 +28,64 @@ it('validates required fields', function () {
 });
 
 it('validates email is unique', function () {
-    $user = User::factory()->create();
+    $user = User::factory()->create(['email' => 'member@marketmail.in']);
 
     $this->post('/register', [
         'name' => 'Test User',
         'email' => $user->email,
         'password' => 'password123',
     ])
-        ->assertSessionHasErrors(['email']);
+        ->assertSessionHasErrors(['email' => __('validation.unique', ['attribute' => 'email'])]);
 });
+
+it('rejects registrations using a reserved example domain', function (string $email) {
+    Notification::fake();
+
+    $this->post('/register', [
+        'name' => 'Test User',
+        'email' => $email,
+        'password' => 'password123',
+    ])->assertSessionHasErrors([
+        'email' => 'This domain is reserved for examples. Enter an email address you can verify.',
+    ]);
+
+    $this->assertGuest();
+    $this->assertDatabaseMissing('users', ['email' => $email]);
+    Notification::assertNothingSent();
+})->with([
+    'member@example.com',
+    'member@EXAMPLE.NET',
+    'member@example.org',
+    'member+alerts@news.mail.Example.Com',
+    'member@example。org',
+]);
 
 it('validates password minimum length', function () {
     $this->post('/register', [
         'name' => 'Test User',
-        'email' => 'test@example.com',
+        'email' => 'member@marketmail.in',
         'password' => 'short',
     ])
         ->assertSessionHasErrors(['password']);
 });
 
-it('registers a new user', function () {
+it('registers a new user', function (string $email) {
+    Notification::fake();
+
     $this->post('/register', [
         'name' => 'Test User',
-        'email' => 'test@example.com',
+        'email' => $email,
         'password' => 'password123',
     ])
         ->assertRedirect('/profile');
 
-    $this->assertAuthenticated();
-    $this->assertDatabaseHas('users', [
-        'name' => 'Test User',
-        'email' => 'test@example.com',
-    ]);
-});
+    $user = User::where('email', $email)->firstOrFail();
+    $this->assertAuthenticatedAs($user);
+    expect($user->name)->toBe('Test User');
+    Notification::assertSentTo($user, VerifyEmail::class);
+})->with([
+    'member@marketmail.in',
+    'member@myexample.com',
+    'example.com@marketmail.in',
+    'member@example.com.marketmail.in',
+]);

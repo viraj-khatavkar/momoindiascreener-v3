@@ -6,6 +6,7 @@ use App\Actions\LogoutUserAction;
 use App\Mail\ForgotPassword;
 use App\Models\PasswordResetToken;
 use App\Models\User;
+use Closure;
 use Illuminate\Auth\Events\Registered;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -54,7 +55,18 @@ class AuthController extends Controller
     {
         $request->validate([
             'name' => ['required', 'string', 'max:250'],
-            'email' => ['required', 'email', 'max:250', 'unique:users'],
+            'email' => [
+                'bail', 'required', 'email', 'max:250',
+                static function (string $attribute, string $email, Closure $fail): void {
+                    $domain = Str::afterLast($email, '@');
+                    $domain = strtolower(rtrim(idn_to_ascii($domain) ?: $domain, '.'));
+
+                    if (Str::endsWith('.'.$domain, ['.example.com', '.example.net', '.example.org'])) {
+                        $fail('This domain is reserved for examples. Enter an email address you can verify.');
+                    }
+                },
+                'unique:users',
+            ],
             'password' => ['required', 'min:8'],
         ]);
 
