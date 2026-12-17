@@ -26,7 +26,7 @@ class BacktestCsvController extends Controller
 
         abort_unless(in_array($type, ['trades', 'nav']), 404);
 
-        $filename = str($backtest->getAttribute('name'))->replace(' ', '_').'_'.$type.'.csv';
+        $filename = str($backtest->getAttribute('name'))->replace([' ', '/', '\\'], '_').'_'.$type.'.csv';
 
         return $this->download(
             $backtest->getConnection(),

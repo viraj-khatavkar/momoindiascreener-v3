@@ -585,6 +585,17 @@ it('downloads the nav series as csv', function () {
         ->and($response->streamedContent())->toContain('2011-01-05');
 });
 
+it('replaces path separators in backtest csv filenames', function (string $type, string $name) {
+    $user = User::factory()->create(['is_paid' => true]);
+    $backtest = Backtest::factory()->create(['user_id' => $user->id, 'name' => $name]);
+    seedBacktestResults($backtest);
+
+    $response = $this->actingAs($user)->get('/backtests/'.$backtest->id.'/csv/'.$type);
+
+    $response->assertOk()->assertDownload('Growth_Value_Strategy_'.$type.'.csv');
+    expect($response->streamedContent())->toContain('2011-01-05');
+})->with(['nav', 'trades'])->with(['Growth/Value Strategy', 'Growth\\Value Strategy']);
+
 it('rejects unknown csv types', function () {
     $user = User::factory()->create(['is_paid' => true]);
     $backtest = Backtest::factory()->create(['user_id' => $user->id]);
