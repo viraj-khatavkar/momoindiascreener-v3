@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests;
 
+use App\Actions\Backtest\BacktestFilterRules;
 use App\Actions\Backtest\BacktestStartDateAction;
 use App\Enums\ApplyFiltersOnOptionEnum;
 use App\Enums\BacktestCashCallEnum;
@@ -30,6 +31,7 @@ class StoreBacktestRequest extends FormRequest
             : BacktestCashCallSourceEnum::Index->value;
 
         $this->merge([
+            'end_date' => $this->input('end_date', $this->route('backtest')?->throughDate()),
             'apply_marketcap' => $this->input('apply_marketcap', $this->route('backtest')?->apply_marketcap ?? false),
             'cash_call_source' => $source,
             'cash_call_backtest_id' => $source === BacktestCashCallSourceEnum::Backtest->value
@@ -49,6 +51,12 @@ class StoreBacktestRequest extends FormRequest
             'cash_call_backtest_id.required_if' => 'Select a source backtest.',
             'cash_call_backtest_id.exists' => 'Select another backtest that you own with No cash call and no source backtest.',
             'start_date.after_or_equal' => BacktestStartDateAction::VALIDATION_MESSAGE,
+            'end_date.after' => 'Choose an end date after the start date.',
+            'end_date.required_if' => 'Choose an end date or run until the latest trading date.',
+            'liquidity_top_percent.required_if' => 'Enter the percentage of the universe to keep.',
+            'liquidity_floor.required_if' => 'Enter the minimum traded value in rupees.',
+            'filter_scopes.array' => 'Choose a supported entry or exit filter.',
+            'filter_scopes.*.in' => 'Choose Entry, Exit, both or neither.',
         ];
     }
 
@@ -77,7 +85,10 @@ class StoreBacktestRequest extends FormRequest
             // Backtest-specific
             'name' => ['required', 'string', 'max:250'],
             'max_stocks_to_hold' => ['required', 'integer', 'min:1', 'max:100'],
-            'worst_rank_held' => ['required', 'integer', 'min:1', 'max:500'],
+            'worst_rank_held' => ['exclude_if:apply_worst_rank_held,false', 'required', 'integer', 'min:1', 'max:500'],
+            'apply_worst_rank_held' => ['sometimes', 'boolean'],
+            'filter_scopes' => ['nullable', Rule::array(BacktestFilterRules::KEYS)],
+            'filter_scopes.*' => ['required', 'string', Rule::in(['entry', 'exit', 'off'])],
             'apply_hold_above_dma' => ['required', 'boolean'],
             'hold_above_dma_period' => ['required_if:apply_hold_above_dma,true', 'nullable', 'integer', 'in:20,50,100,200'],
             'execute_next_trading_day' => ['required', 'boolean'],
@@ -107,6 +118,7 @@ class StoreBacktestRequest extends FormRequest
             'cash_call_dma_period' => ['exclude_if:cash_call,no_cash_call,cash_call_if_not_enough_stocks', 'required', 'integer', 'in:20,50,100,200'],
             'cash_call_gold_dma_period' => ['exclude_unless:cash_call,only_exits_allocate_to_gold_above_dma_below_index_dma', 'required', 'integer', 'in:20,50,100,200'],
             'start_date' => ['required', 'date', 'after_or_equal:'.$minimumStartDate],
+            'end_date' => ['required_if:use_latest_date,false', 'nullable', 'date_format:Y-m-d', 'after:start_date'],
             'cash_return_rate' => ['required', 'numeric', 'between:0,20'],
             'brokerage_rate' => ['required', 'numeric', 'between:0,5'],
             'stt_rate' => ['required', 'numeric', 'between:0,5'],
@@ -120,7 +132,9 @@ class StoreBacktestRequest extends FormRequest
             'unique_etf_per_index' => ['sometimes', 'boolean'],
             'sort_by' => ['required', Rule::enum(ScreenSortByOptionEnum::class)],
             'sort_direction' => ['required', Rule::in(['asc', 'desc'])],
-            'median_volume_one_year' => ['required', 'numeric', 'between:0,1000000000'],
+            'median_volume_one_year' => [Rule::excludeIf($this->filled('liquidity_top_percent')), 'required', 'numeric', 'between:0,1000000000'],
+            'liquidity_top_percent' => ['required_if:use_relative_liquidity,true', 'nullable', 'integer', 'between:1,100'],
+            'liquidity_floor' => ['required_if:use_liquidity_floor,true', 'nullable', 'integer', 'between:1,1000000000', Rule::prohibitedIf(! $this->filled('liquidity_top_percent'))],
             'minimum_return_one_year' => ['required', 'numeric', 'between:-100,100'],
             'apply_ma' => ['required', 'boolean'],
             'above_ma_200' => ['required', 'boolean'],

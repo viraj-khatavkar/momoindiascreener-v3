@@ -38,8 +38,13 @@
                         label="Worst Rank Held"
                         name="worst_rank_held"
                         :error="form.errors.worst_rank_held"
+                        :disabled="!form.apply_worst_rank_held"
                     />
-                    <p class="mt-1 text-xs text-gray-500">A held stock is sold when its rank falls beyond this</p>
+                    <label class="mt-2 flex cursor-pointer items-center gap-2 text-sm text-gray-700">
+                        <input v-model="form.apply_worst_rank_held" type="checkbox" name="apply_worst_rank_held" class="size-4 accent-purple-600" />
+                        Exit beyond this rank
+                    </label>
+                    <p v-if="!form.apply_worst_rank_held" class="mt-1 text-xs text-gray-500">Ranks still determine new entries and rank weights.</p>
                 </div>
                 <div>
                     <SelectInput
@@ -249,6 +254,7 @@
             </div>
             <InfoAlert v-if="dmaBasedCashCall && form.cash_call_source === 'backtest'" class="mt-4">
                 This backtest uses the NAV of {{ sourceBacktestName }}. Each run first reruns the source backtest.
+                Both runs end on this backtest’s last trading date. The source must cover that date and its saved results will be replaced.
                 Changes to the source settings or market data can change the results.
                 Saved results remain unchanged until you rerun this backtest.
             </InfoAlert>
@@ -391,11 +397,32 @@
                         {{ form.errors.start_date }}
                     </p>
                 </div>
+                <div class="min-w-0">
+                    <label for="end-date-input" class="block text-sm/6 font-medium text-gray-900">End Date</label>
+                    <input
+                        id="end-date-input"
+                        v-model="form.end_date"
+                        type="date"
+                        name="end_date"
+                        :min="form.start_date"
+                        :disabled="form.end_date === null"
+                        :required="form.end_date !== null"
+                        :aria-invalid="!!form.errors.end_date"
+                        :aria-describedby="form.errors.end_date ? 'end-date-error' : undefined"
+                        class="mt-2 block h-11 w-full min-w-0 rounded-md bg-white px-3 py-2 text-gray-900 outline-1 -outline-offset-1 outline-gray-300 focus:outline-2 focus:outline-purple-600 disabled:bg-gray-50 disabled:text-gray-500 sm:h-10 sm:text-sm"
+                    />
+                    <label class="mt-2 flex cursor-pointer items-center gap-2 text-sm text-gray-700">
+                        <input v-model="useLatestDate" name="use_latest_date" type="checkbox" class="size-4 accent-purple-600" />
+                        Run until the latest trading date
+                    </label>
+                    <p v-if="form.errors.end_date" id="end-date-error" class="mt-2 text-sm text-red-600">{{ form.errors.end_date }}</p>
+                </div>
             </div>
             <p class="mt-4 text-sm text-gray-600" data-test="universe-start-date-notice">
                 {{ selectedUniverseName }} membership data starts on {{ formatDate(universeMembershipStart) }}.
                 Backtests also require price indicators from {{ formatDate(startDateLimits.default) }} or later.
-                The first trade uses the first available trading date on or after the selected start date.
+                The first decision is on or after the start date. The last valuation is on or before the end date.
+                At least two trading days are required. Open positions stay open.
             </p>
             <p v-if="limitedRankingNames.length" class="mt-2 text-sm text-gray-600">
                 Ranking data limits: {{ limitedRankingNames.join(' · ') }}.
@@ -412,6 +439,14 @@
                 </p>
                 <p v-if="form.errors.unique_etf_per_index" class="mt-2 text-sm text-red-600">{{ form.errors.unique_etf_per_index }}</p>
             </div>
+        </div>
+
+        <div class="mt-6 text-sm/6 text-gray-600">
+            <h2 class="font-semibold text-gray-900">Entry and exit filters</h2>
+            <p><strong>Entry</strong> checks a rule before buying, including replacements and additions to existing positions.
+                <strong>Exit</strong> marks a holding for sale if it fails the rule at rebalance. Clear both boxes to disable a rule.</p>
+            <p>Filters without checkboxes apply to both entry and exit. Hold if Above DMA can override filter and rank exits.</p>
+            <p v-if="form.cash_call === 'no_cash_call'">With No Cash Call, the portfolio keeps its holdings if no stocks qualify for purchase.</p>
         </div>
 
         <!-- General Filters -->
@@ -433,33 +468,83 @@
                 <ChevronDownIcon :class="[open ? 'rotate-180' : '', 'h-5 w-5 text-gray-500']" />
             </DisclosureButton>
             <DisclosurePanel class="p-4">
-                <div class="grid grid-cols-1 gap-x-8 gap-y-6 sm:grid-cols-2 lg:grid-cols-3">
-                    <TextInput
-                        v-model="form.minimum_return_one_year"
-                        type="number"
-                        label="Minimum Return One Year (%)"
-                        name="minimum_return_one_year"
-                        :error="form.errors.minimum_return_one_year"
-                    />
+                <div class="grid gap-6 lg:grid-cols-3">
                     <div>
-                        <label class="block text-sm/6 font-medium text-gray-900">
-                            Median Daily Volume One Year (in Rupees)
-                        </label>
-                        <div class="mt-2 grid grid-cols-2 gap-x-2">
+                        <TextInput
+                            v-model="form.minimum_return_one_year"
+                            type="number"
+                            label="Minimum Return One Year (%)"
+                            name="minimum_return_one_year"
+                            :error="form.errors.minimum_return_one_year"
+                        />
+                        <BacktestFilterScope v-if="Number(form.minimum_return_one_year) > -100" v-model="form.filter_scopes" field="minimum_return_one_year" label="Minimum one-year return" />
+                    </div>
+                    <div class="min-w-0 space-y-3 lg:col-span-2">
+                        <fieldset>
+                            <legend class="text-sm/6 font-medium text-gray-900">Liquidity · Median daily traded value (1Y)</legend>
+                            <div class="flex flex-wrap gap-x-6">
+                                <label class="flex min-h-10 cursor-pointer items-center gap-2 text-sm text-gray-700">
+                                    <input v-model="liquidityMode" type="radio" name="liquidity_mode" value="fixed" class="size-4 accent-purple-600" />
+                                    Fixed traded value
+                                </label>
+                                <label class="flex min-h-10 cursor-pointer items-center gap-2 text-sm text-gray-700">
+                                    <input v-model="liquidityMode" type="radio" name="liquidity_mode" value="relative" class="size-4 accent-purple-600" />
+                                    Relative liquidity
+                                </label>
+                            </div>
+                        </fieldset>
+                        <div v-if="liquidityMode === 'fixed'" class="grid grid-cols-2 gap-3">
                             <TextInput
                                 v-model="form.median_volume_one_year"
                                 type="number"
-                                label=""
+                                label="Minimum (₹)"
                                 name="median_volume_one_year"
                                 :error="form.errors.median_volume_one_year"
                             />
-                            <SelectInput
-                                v-model="selectedMedianVolumeOption"
-                                label=""
-                                name="median_volume_option"
-                                :options="medianVolumeOneYearOptions"
-                            />
+                            <SelectInput v-model="selectedMedianVolumeOption" label="Preset" name="median_volume_option" :options="medianVolumeOneYearOptions" />
                         </div>
+                        <template v-else>
+                            <div class="grid gap-4 sm:grid-cols-2">
+                                <div>
+                                    <label for="top-liquidity" class="block text-sm/6 font-medium text-gray-900">Most liquid share of universe (%)</label>
+                                    <input
+                                        id="top-liquidity"
+                                        v-model.number="form.liquidity_top_percent"
+                                        list="liquidity-presets"
+                                        type="number"
+                                        name="liquidity_top_percent"
+                                        required
+                                        min="1"
+                                        max="100"
+                                        :aria-invalid="!!form.errors.liquidity_top_percent"
+                                        :aria-describedby="form.errors.liquidity_top_percent ? 'liquidity-error' : undefined"
+                                        class="mt-2 block h-11 w-full rounded-md bg-white px-3 py-2 text-gray-900 outline-1 -outline-offset-1 outline-gray-300 focus:outline-2 focus:outline-purple-600 sm:h-10 sm:text-sm"
+                                    />
+                                    <datalist id="liquidity-presets">
+                                        <option v-for="percent in [10, 20, 25, 30, 40, 50, 75, 100]" :key="percent" :value="percent" />
+                                    </datalist>
+                                    <p v-if="form.errors.liquidity_top_percent" id="liquidity-error" class="mt-2 text-sm text-red-600">{{ form.errors.liquidity_top_percent }}</p>
+                                </div>
+                                <div>
+                                    <TextInput
+                                        v-model="form.liquidity_floor"
+                                        type="number"
+                                        label="Minimum traded value (₹)"
+                                        name="liquidity_floor"
+                                        :disabled="form.liquidity_floor === null"
+                                        :error="form.errors.liquidity_floor"
+                                    />
+                                    <label class="mt-2 flex cursor-pointer items-center gap-2 text-sm text-gray-700">
+                                        <input v-model="useLiquidityFloor" type="checkbox" name="use_liquidity_floor" class="size-4 accent-purple-600" />
+                                        Enforce a rupee minimum
+                                    </label>
+                                </div>
+                            </div>
+                            <p class="text-xs/5 text-gray-600">
+                                On each decision date, take the top {{ form.liquidity_top_percent }}% of {{ selectedUniverseName }} by positive median traded value before other filters.
+                                Round up the count and include ties. The higher of the calculated cutoff and any rupee minimum applies.
+                            </p>
+                        </template>
                     </div>
                 </div>
             </DisclosurePanel>
@@ -489,14 +574,14 @@
                 <template v-if="form.apply_ma">
                     <hr class="my-4" />
                     <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-                        <Toggle v-model="form.above_ma_200" label="Above 200-day MA" />
-                        <Toggle v-model="form.above_ma_100" label="Above 100-day MA" />
-                        <Toggle v-model="form.above_ma_50" label="Above 50-day MA" />
-                        <Toggle v-model="form.above_ma_20" label="Above 20-day MA" />
-                        <Toggle v-model="form.below_ma_200" label="Below 200-day MA" />
-                        <Toggle v-model="form.below_ma_100" label="Below 100-day MA" />
-                        <Toggle v-model="form.below_ma_50" label="Below 50-day MA" />
-                        <Toggle v-model="form.below_ma_20" label="Below 20-day MA" />
+                        <BacktestFilterScope
+                            v-for="field in maToggleFields"
+                            :key="field"
+                            v-model="form.filter_scopes"
+                            v-model:enabled="form[field]"
+                            :label="averageLabel(field)"
+                            :field="field"
+                        />
                     </div>
                 </template>
             </DisclosurePanel>
@@ -526,14 +611,14 @@
                 <template v-if="form.apply_ema">
                     <hr class="my-4" />
                     <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-                        <Toggle v-model="form.above_ema_200" label="Above 200-day EMA" />
-                        <Toggle v-model="form.above_ema_100" label="Above 100-day EMA" />
-                        <Toggle v-model="form.above_ema_50" label="Above 50-day EMA" />
-                        <Toggle v-model="form.above_ema_20" label="Above 20-day EMA" />
-                        <Toggle v-model="form.below_ema_200" label="Below 200-day EMA" />
-                        <Toggle v-model="form.below_ema_100" label="Below 100-day EMA" />
-                        <Toggle v-model="form.below_ema_50" label="Below 50-day EMA" />
-                        <Toggle v-model="form.below_ema_20" label="Below 20-day EMA" />
+                        <BacktestFilterScope
+                            v-for="field in emaToggleFields"
+                            :key="field"
+                            v-model="form.filter_scopes"
+                            v-model:enabled="form[field]"
+                            :label="averageLabel(field)"
+                            :field="field"
+                        />
                     </div>
                 </template>
             </DisclosurePanel>
@@ -563,20 +648,16 @@
                 <template v-if="awayFromHighEnabled">
                     <hr class="my-4" />
                     <div class="grid grid-cols-1 gap-x-8 gap-y-6 sm:grid-cols-2">
-                        <TextInput
-                            v-model="form.away_from_high_all_time"
-                            type="number"
-                            label="Within Away from All Time High (%)"
-                            name="away_from_high_all_time"
-                            :error="form.errors.away_from_high_all_time"
-                        />
-                        <TextInput
-                            v-model="form.away_from_high_one_year"
-                            type="number"
-                            label="Within Away from One Year High (%)"
-                            name="away_from_high_one_year"
-                            :error="form.errors.away_from_high_one_year"
-                        />
+                        <div v-for="item in highFields" :key="item.key">
+                            <TextInput
+                                v-model="form[item.key]"
+                                type="number"
+                                :label="item.label"
+                                :name="item.key"
+                                :error="form.errors[item.key]"
+                            />
+                            <BacktestFilterScope v-if="Number(form[item.key]) &lt; 100" v-model="form.filter_scopes" :field="item.key" :label="item.label" />
+                        </div>
                     </div>
                 </template>
             </DisclosurePanel>
@@ -606,41 +687,16 @@
                 <template v-if="positiveDaysEnabled">
                     <hr class="my-4" />
                     <div class="grid grid-cols-1 gap-x-8 gap-y-6 sm:grid-cols-2">
-                        <TextInput
-                            v-model="form.positive_days_percent_one_year"
-                            type="number"
-                            label="Positive Days (%) in One Year"
-                            name="positive_days_percent_one_year"
-                            :error="form.errors.positive_days_percent_one_year"
-                        />
-                        <TextInput
-                            v-model="form.positive_days_percent_nine_months"
-                            type="number"
-                            label="Positive Days (%) in Nine Months"
-                            name="positive_days_percent_nine_months"
-                            :error="form.errors.positive_days_percent_nine_months"
-                        />
-                        <TextInput
-                            v-model="form.positive_days_percent_six_months"
-                            type="number"
-                            label="Positive Days (%) in Six Months"
-                            name="positive_days_percent_six_months"
-                            :error="form.errors.positive_days_percent_six_months"
-                        />
-                        <TextInput
-                            v-model="form.positive_days_percent_three_months"
-                            type="number"
-                            label="Positive Days (%) in Three Months"
-                            name="positive_days_percent_three_months"
-                            :error="form.errors.positive_days_percent_three_months"
-                        />
-                        <TextInput
-                            v-model="form.positive_days_percent_one_months"
-                            type="number"
-                            label="Positive Days (%) in One Month"
-                            name="positive_days_percent_one_months"
-                            :error="form.errors.positive_days_percent_one_months"
-                        />
+                        <div v-for="item in positiveFields" :key="item.key">
+                            <TextInput
+                                v-model="form[item.key]"
+                                type="number"
+                                :label="item.label"
+                                :name="item.key"
+                                :error="form.errors[item.key]"
+                            />
+                            <BacktestFilterScope v-if="Number(form[item.key]) > 0" v-model="form.filter_scopes" :field="item.key" :label="item.label" />
+                        </div>
                     </div>
                 </template>
             </DisclosurePanel>
@@ -815,6 +871,10 @@
                             :error="form.errors.ignore_above_beta"
                         />
                     </div>
+                    <BacktestFilterScope v-model="form.filter_scopes" field="ignore_above_beta" label="Max Beta" />
+                    <p v-if="form.filter_scopes?.ignore_above_beta === 'entry'" class="text-xs text-gray-600">
+                        A holding above this beta can stay, but it cannot receive more capital. Rank and other exit rules still apply.
+                    </p>
                 </template>
             </DisclosurePanel>
         </Disclosure>
@@ -1041,13 +1101,14 @@ import { Disclosure, DisclosureButton, DisclosurePanel } from '@headlessui/vue';
 import { ChevronDownIcon } from '@heroicons/vue/20/solid';
 import type { InertiaForm } from '@inertiajs/vue3';
 import { computed, nextTick, reactive, ref, watch } from 'vue';
+import BacktestFilterScope from './BacktestFilterScope.vue';
 import TextInput from '@/Components/Form/TextInput.vue';
 import SelectInput from '@/Components/Form/SelectInput.vue';
 import Toggle from '@/Components/Form/Toggle.vue';
 import ErrorAlert from '@/Components/Alerts/ErrorAlert.vue';
 import InfoAlert from '@/Components/Alerts/InfoAlert.vue';
 import PurpleAlert from '@/Components/Alerts/PurpleAlert.vue';
-import { formatCompactNumber, formatCurrency, formatDate } from '@/utils/format';
+import { formatCompactNumber, formatCurrency, formatCurrencyShort, formatDate } from '@/utils/format';
 import { firstRebalanceTarget, rebalanceDescription, rebalanceMonthOptions, suggestedRebalanceMonth, usesRebalanceMonth, weekdayOptions } from '@/utils/backtestRebalance';
 import type { SelectOption } from '@/types/SelectOption';
 
@@ -1076,6 +1137,27 @@ defineEmits<{
     saveAndRun: [];
     delete: [];
 }>();
+
+const useLatestDate = computed({
+    get: () => props.form.end_date === null,
+    set: (latest: boolean) => { props.form.end_date = latest ? null : ''; },
+});
+const liquidityMode = computed({
+    get: () => props.form.liquidity_top_percent === null ? 'fixed' : 'relative',
+    set: (mode: string) => {
+        props.form.liquidity_top_percent = mode === 'relative' ? 50 : null;
+        props.form.liquidity_floor = null;
+    },
+});
+const useLiquidityFloor = computed({
+    get: () => props.form.liquidity_floor !== null,
+    set: (use: boolean) => { props.form.liquidity_floor = use ? Number(props.form.median_volume_one_year) || '' : null; },
+});
+
+function averageLabel(field: string): string {
+    const [direction, type, period] = field.split('_');
+    return (direction === 'above' ? 'Above ' : 'Below ') + period + '-day ' + type.toUpperCase();
+}
 
 const holdDmaPeriodOptions = [
     { id: '20', name: '20 DMA' },
@@ -1308,13 +1390,18 @@ watch(
 // --- Sentinel-backed filters exposed as explicit toggles ---
 // Form values keep the sentinel convention (100 / 0 / 300 / 100) so the backend contract is untouched.
 
-const positiveDaysFields = [
-    'positive_days_percent_one_year',
-    'positive_days_percent_nine_months',
-    'positive_days_percent_six_months',
-    'positive_days_percent_three_months',
-    'positive_days_percent_one_months',
+const highFields = [
+    { key: 'away_from_high_all_time', label: 'Distance from all-time high (%)' },
+    { key: 'away_from_high_one_year', label: 'Distance from one-year high (%)' },
 ];
+const positiveFields = [
+    { key: 'positive_days_percent_one_year', label: 'Positive Days (%) in One Year' },
+    { key: 'positive_days_percent_nine_months', label: 'Positive Days (%) in Nine Months' },
+    { key: 'positive_days_percent_six_months', label: 'Positive Days (%) in Six Months' },
+    { key: 'positive_days_percent_three_months', label: 'Positive Days (%) in Three Months' },
+    { key: 'positive_days_percent_one_months', label: 'Positive Days (%) in One Month' },
+];
+const positiveDaysFields = positiveFields.map((field) => field.key);
 
 const circuitFields = [
     'circuits_one_year',
@@ -1432,17 +1519,21 @@ const emaToggleFields = ['above_ema_200', 'above_ema_100', 'above_ema_50', 'abov
 
 const sectionBadges = computed<Record<SectionKey, { text: string; active: boolean }>>(() => {
     const minimumReturn = Number(props.form.minimum_return_one_year);
-    const volumeBadge = `Vol ≥ ₹${formatCompactNumber(Number(props.form.median_volume_one_year))}`;
-    const maCount = maToggleFields.filter((field) => props.form[field]).length;
-    const emaCount = emaToggleFields.filter((field) => props.form[field]).length;
-    const positiveDaysCount = positiveDaysFields.filter((field) => Number(props.form[field]) > 0).length;
+    const enabled = (key: string) => props.form.filter_scopes?.[key] !== 'off';
+    const betaApplied = betaActive.value && enabled('ignore_above_beta');
+    const volumeBadge = liquidityMode.value === 'relative'
+        ? `Top ${props.form.liquidity_top_percent}% liquidity`
+        : `Vol ≥ ${formatCurrencyShort(props.form.median_volume_one_year)}`;
+    const maCount = maToggleFields.filter((field) => props.form[field] && enabled(field)).length;
+    const emaCount = emaToggleFields.filter((field) => props.form[field] && enabled(field)).length;
+    const positiveDaysCount = positiveDaysFields.filter((field) => Number(props.form[field]) > 0 && enabled(field)).length;
     const circuitsCount = circuitFields.filter((field) => Number(props.form[field]) < 300).length;
     const awayParts: string[] = [];
-    if (Number(props.form.away_from_high_all_time) < 100) {
-        awayParts.push(`ATH ≤ ${props.form.away_from_high_all_time}%`);
+    if (Number(props.form.away_from_high_all_time) < 100 && enabled('away_from_high_all_time')) {
+        awayParts.push(`ATH < ${props.form.away_from_high_all_time}%`);
     }
-    if (Number(props.form.away_from_high_one_year) < 100) {
-        awayParts.push(`1Y ≤ ${props.form.away_from_high_one_year}%`);
+    if (Number(props.form.away_from_high_one_year) < 100 && enabled('away_from_high_one_year')) {
+        awayParts.push(`1Y < ${props.form.away_from_high_one_year}%`);
     }
     const priceRangeIsActive = Number(props.form.price_from) > 0 || Number(props.form.price_to) < 10000000;
     const extraFactors = (props.form.apply_factor_two ? 1 : 0) + (props.form.apply_factor_three ? 1 : 0);
@@ -1450,7 +1541,7 @@ const sectionBadges = computed<Record<SectionKey, { text: string; active: boolea
 
     return {
         general: {
-            text: minimumReturn !== 0 ? `${volumeBadge} · Ret ≥ ${minimumReturn}%` : volumeBadge,
+            text: minimumReturn > -100 && enabled('minimum_return_one_year') ? `${volumeBadge} · Ret > ${minimumReturn}%` : volumeBadge,
             active: true,
         },
         movingAverage: {
@@ -1486,8 +1577,8 @@ const sectionBadges = computed<Record<SectionKey, { text: string; active: boolea
                         ? { text: 'EQ off', active: true }
                         : { text: 'None', active: true },
         beta: {
-            text: betaActive.value ? `β ≤ ${props.form.ignore_above_beta}` : 'Off',
-            active: betaActive.value,
+            text: betaApplied ? `β ≤ ${props.form.ignore_above_beta}` : 'Off',
+            active: betaApplied,
         },
         priceRange: {
             text: priceRangeIsActive
@@ -1519,7 +1610,7 @@ function toggleSection(section: SectionKey): void {
 }
 
 const sectionFields: Record<SectionKey, string[]> = {
-    general: ['median_volume_one_year', 'minimum_return_one_year'],
+    general: ['median_volume_one_year', 'liquidity_top_percent', 'liquidity_floor', 'minimum_return_one_year'],
     movingAverage: ['apply_ma', ...maToggleFields],
     ema: ['apply_ema', ...emaToggleFields],
     awayFromHigh: ['away_from_high_all_time', 'away_from_high_one_year'],
@@ -1602,6 +1693,9 @@ const fieldLabels: Record<string, string> = {
     price_to_earnings_to: 'Maximum P/E',
     unique_etf_per_index: 'One ETF per underlying index',
     start_date: 'Start Date',
+    end_date: 'End Date',
+    liquidity_top_percent: 'Relative liquidity',
+    liquidity_floor: 'Minimum traded value',
     index: 'Index Universe',
     sort_by: 'Sort By (Factor)',
     sort_direction: 'Sort Direction',

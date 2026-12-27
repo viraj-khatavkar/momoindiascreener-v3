@@ -18,8 +18,21 @@ class ApplyBacktestFiltersAction
         private SelectUniqueEtfsAction $uniqueEtfs,
     ) {}
 
-    public function execute(Backtest $backtest, $date)
+    public function execute(Backtest $backtest, $date): Collection
     {
+        return $this->forDecision($backtest, $date)['stocks'];
+    }
+
+    /**
+     * Rank retained holdings alongside eligible entrants. Keep their permission
+     * to buy more separate from their eligibility to stay in the portfolio.
+     *
+     * @param  list<string>  $heldSymbols
+     * @return array{stocks: Collection<int, BacktestNseInstrumentPrice>, blockedBuys: list<string>, liquidity: ?array}
+     */
+    public function forDecision(Backtest $backtest, $date, array $heldSymbols = []): array
+    {
+        $liquidity = $this->relativeLiquidity($backtest, $date);
         $query = BacktestNseInstrumentPrice::query()
             ->select($this->requiredColumns($backtest))
             ->where('date', $date)
@@ -28,25 +41,91 @@ class ApplyBacktestFiltersAction
             ->orderBy($backtest->sort_by, $backtest->sort_direction)
             ->orderBy('symbol');
 
-        if ($backtest->apply_filters_on == ApplyFiltersOnOptionEnum::ALL) {
-            $query = $this->applyFilters($query, $backtest);
-        } else {
-            $query = $this->applyFilters($query, $backtest, $this->fetchTopDecileIds($backtest, $date));
+        if ($backtest->apply_factor_two) {
+            $query->whereNotNull($backtest->factor_two_sort_by);
+        }
+        if ($backtest->apply_factor_three) {
+            $query->whereNotNull($backtest->factor_three_sort_by);
+        }
+        if ($backtest->apply_filters_on !== ApplyFiltersOnOptionEnum::ALL) {
+            $query->whereIn('id', $this->fetchTopDecileIds($backtest, $date));
         }
 
+        $this->applyCommonFilters($query, $backtest);
+        if ($liquidity === null) {
+            $query->where('median_volume_one_year', '>=', $backtest->median_volume_one_year);
+        } elseif ($liquidity['effective'] === null) {
+            $query->whereRaw('1 = 0');
+        } else {
+            $query->where('median_volume_one_year', '>=', $liquidity['effective']);
+        }
+
+        $entry = new BacktestFilterRules($backtest, 'entry');
+        $exit = $heldSymbols !== [] && $backtest->filter_scopes ? new BacktestFilterRules($backtest, 'exit') : $entry;
+        $separateRules = $entry->differsFrom($exit);
+        $blockedBuys = [];
+        if ($separateRules) {
+            $adds = (clone $query)->whereIn('symbol', $heldSymbols)->reorder();
+            $entry->apply($adds);
+            $blockedBuys = array_values(array_diff($heldSymbols, $adds->toBase()->select('symbol')->pluck('symbol')->all()));
+
+            $query->where(function (Builder $either) use ($entry, $exit, $heldSymbols): void {
+                $either->where(function (Builder $new) use ($entry, $heldSymbols): void {
+                    $entry->apply($new->whereNotIn('symbol', $heldSymbols));
+                })->orWhere(function (Builder $held) use ($exit, $heldSymbols): void {
+                    $exit->apply($held->whereIn('symbol', $heldSymbols));
+                });
+            });
+        } else {
+            $entry->apply($query);
+        }
+
+        $stocks = $this->uniqueEtfsPerIndex($query->get(), $backtest);
+        if ($liquidity !== null && $heldSymbols !== [] && ! $separateRules) {
+            // The no-candidate fallback may retain stocks outside today's liquidity cutoff.
+            $blockedBuys = array_values(array_diff($heldSymbols, $stocks->pluck('symbol')->all()));
+        }
         if ($backtest->apply_factor_two || $backtest->apply_factor_three) {
-            $results = $this->applyCombinedRanking($query, $backtest);
-        } else {
-            $results = $this->uniqueEtfsPerIndex($query->get(), $backtest);
+            $stocks = $this->rankInstruments->execute($stocks, $backtest);
         }
 
-        $rank = 0;
+        foreach ($stocks as $index => $stock) {
+            $stock->rank = $index + 1;
+        }
 
-        return $results->values()->map(function ($instrument) use (&$rank) {
-            $instrument->rank = ++$rank;
+        return ['stocks' => $stocks, 'blockedBuys' => $blockedBuys, 'liquidity' => $liquidity];
+    }
 
-            return $instrument;
-        });
+    /**
+     * Use the complete dated universe, before decile, series or strategy filters.
+     * Only one numeric column for a single session is needed.
+     *
+     * @return array{date: string, cutoff: ?int, effective: ?int, qualifying: int, universe: int}|null
+     */
+    private function relativeLiquidity(Backtest $backtest, $date): ?array
+    {
+        $percent = $backtest->liquidity_top_percent;
+        if ($percent === null) {
+            return null;
+        }
+
+        $values = BacktestNseInstrumentPrice::query()
+            ->where('date', $date)
+            ->where($backtest->index->isIndexFieldName(), true)
+            ->where('median_volume_one_year', '>', 0)
+            ->orderByDesc('median_volume_one_year')->toBase()->pluck('median_volume_one_year');
+
+        $count = $values->count();
+        $cutoff = $count > 0 ? (int) $values[(int) ceil($count * $percent / 100) - 1] : null;
+        $effective = $cutoff === null ? null : max($cutoff, (int) $backtest->liquidity_floor);
+
+        return [
+            'date' => (string) $date,
+            'cutoff' => $cutoff,
+            'effective' => $effective,
+            'qualifying' => $values->filter(fn ($value) => $value >= $effective)->count(),
+            'universe' => $count,
+        ];
     }
 
     /**
@@ -75,19 +154,6 @@ class ApplyBacktestFiltersAction
         }
 
         return array_values(array_unique($columns));
-    }
-
-    protected function applyCombinedRanking(Builder $query, Backtest $backtest): Collection
-    {
-        if ($backtest->apply_factor_two) {
-            $query->whereNotNull($backtest->factor_two_sort_by);
-        }
-
-        if ($backtest->apply_factor_three) {
-            $query->whereNotNull($backtest->factor_three_sort_by);
-        }
-
-        return $this->rankInstruments->execute($this->uniqueEtfsPerIndex($query->get(), $backtest), $backtest);
     }
 
     /** @return Collection<int, BacktestNseInstrumentPrice> */
@@ -125,14 +191,12 @@ class ApplyBacktestFiltersAction
             ->toArray();
     }
 
-    protected function applyFilters(Builder $query, Backtest $backtest, $ids = [])
+    private function applyCommonFilters(Builder $query, Backtest $backtest): void
     {
-        $query = $this->movingAverageFilters($query, $backtest);
-        $query = $this->exponentialMovingAverageFilters($query, $backtest);
-        $query = $this->awayFromHighFilters($query, $backtest);
-        $query = $this->percentagePositiveDaysFilters($query, $backtest);
-        $query = $this->circuitDaysFilters($query, $backtest);
-        $query = $this->priceRangeFilters($query, $backtest);
+        $this->circuitDaysFilters($query, $backtest);
+        $this->priceRangeFilters($query, $backtest);
+        $this->seriesFilter($query, $backtest);
+        $this->customFilters($query, $backtest);
 
         if ($backtest->apply_marketcap) {
             $query->whereBetween('marketcap', [$backtest->marketcap_from, $backtest->marketcap_to]);
@@ -140,83 +204,6 @@ class ApplyBacktestFiltersAction
         if ($backtest->apply_pe) {
             $query->whereBetween('price_to_earnings', [$backtest->price_to_earnings_from, $backtest->price_to_earnings_to]);
         }
-
-        $query = $this->seriesFilter($query, $backtest);
-        $query = $this->ignoreAboveBetaFilter($query, $backtest);
-        $query = $this->customFilters($query, $backtest);
-
-        if ($backtest->minimum_return_one_year > -100) {
-            $query->where('absolute_return_one_year', '>', $backtest->minimum_return_one_year);
-        }
-
-        $query->where('median_volume_one_year', '>=', $backtest->median_volume_one_year);
-
-        if (! empty($ids) || ($backtest->index === NseIndexEnum::NIFTY_FNO && $backtest->apply_filters_on !== ApplyFiltersOnOptionEnum::ALL)) {
-            $query = $query->whereIn('id', $ids);
-        }
-
-        return $query;
-    }
-
-    protected function movingAverageFilters(Builder $query, Backtest $backtest)
-    {
-        return $query->when($backtest->apply_ma, function (Builder $query) use ($backtest) {
-            return $query->when($backtest->above_ma_200, function (Builder $query) {
-                return $query->whereColumn('close_adjusted', '>', 'ma_200');
-            })->when($backtest->above_ma_100, function (Builder $query) {
-                return $query->whereColumn('close_adjusted', '>', 'ma_100');
-            })->when($backtest->above_ma_50, function (Builder $query) {
-                return $query->whereColumn('close_adjusted', '>', 'ma_50');
-            })->when($backtest->above_ma_20, function (Builder $query) {
-                return $query->whereColumn('close_adjusted', '>', 'ma_20');
-            })->when($backtest->below_ma_200, function (Builder $query) {
-                return $query->whereColumn('close_adjusted', '<', 'ma_200');
-            })->when($backtest->below_ma_100, function (Builder $query) {
-                return $query->whereColumn('close_adjusted', '<', 'ma_100');
-            })->when($backtest->below_ma_50, function (Builder $query) {
-                return $query->whereColumn('close_adjusted', '<', 'ma_50');
-            })->when($backtest->below_ma_20, function (Builder $query) {
-                return $query->whereColumn('close_adjusted', '<', 'ma_20');
-            });
-        });
-    }
-
-    protected function exponentialMovingAverageFilters(Builder $query, Backtest $backtest)
-    {
-        return $query->when($backtest->apply_ema, function (Builder $query) use ($backtest) {
-            return $query->when($backtest->above_ema_200, function (Builder $query) {
-                return $query->whereColumn('close_adjusted', '>', 'ema_200');
-            })->when($backtest->above_ema_100, function (Builder $query) {
-                return $query->whereColumn('close_adjusted', '>', 'ema_100');
-            })->when($backtest->above_ema_50, function (Builder $query) {
-                return $query->whereColumn('close_adjusted', '>', 'ema_50');
-            })->when($backtest->above_ema_20, function (Builder $query) {
-                return $query->whereColumn('close_adjusted', '>', 'ema_20');
-            })->when($backtest->below_ema_200, function (Builder $query) {
-                return $query->whereColumn('close_adjusted', '<', 'ema_200');
-            })->when($backtest->below_ema_100, function (Builder $query) {
-                return $query->whereColumn('close_adjusted', '<', 'ema_100');
-            })->when($backtest->below_ema_50, function (Builder $query) {
-                return $query->whereColumn('close_adjusted', '<', 'ema_50');
-            })->when($backtest->below_ema_20, function (Builder $query) {
-                return $query->whereColumn('close_adjusted', '<', 'ema_20');
-            });
-        });
-    }
-
-    protected function awayFromHighFilters(Builder $query, Backtest $backtest)
-    {
-        return $query->where('away_from_high_one_year', '>', -$backtest->away_from_high_one_year)
-            ->where('away_from_high_all_time', '>', -$backtest->away_from_high_all_time);
-    }
-
-    protected function percentagePositiveDaysFilters(Builder $query, Backtest $backtest)
-    {
-        return $query->where('positive_days_percent_one_year', '>=', $backtest->positive_days_percent_one_year)
-            ->where('positive_days_percent_nine_months', '>=', $backtest->positive_days_percent_nine_months)
-            ->where('positive_days_percent_six_months', '>=', $backtest->positive_days_percent_six_months)
-            ->where('positive_days_percent_three_months', '>=', $backtest->positive_days_percent_three_months)
-            ->where('positive_days_percent_one_months', '>=', $backtest->positive_days_percent_one_months);
     }
 
     protected function circuitDaysFilters(Builder $query, Backtest $backtest)
@@ -251,15 +238,6 @@ class ApplyBacktestFiltersAction
     {
         return $query->where('close_raw', '>=', $backtest->price_from)
             ->where('close_raw', '<=', $backtest->price_to);
-    }
-
-    protected function ignoreAboveBetaFilter(Builder $query, Backtest $backtest)
-    {
-        if ($backtest->ignore_above_beta < 100) {
-            return $query->where('beta', '<=', $backtest->ignore_above_beta);
-        }
-
-        return $query;
     }
 
     protected function customFilters(Builder $query, Backtest $backtest)

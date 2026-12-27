@@ -159,6 +159,24 @@ it('queues the source without market reads and captures one end date for the cha
     $job->assertHasChain([new RunBacktestJob($dependent, $dates[49])]);
 });
 
+it('bounds both calendars by the dependent period without editing the source settings', function () {
+    [$source, $dependent, $dates] = navSourceScenario();
+    $dependent->update(['end_date' => $dates[34]]);
+    app(StartBacktestRunAction::class)->execute($dependent);
+    expect($source->dailySnapshots()->max('date'))->toBe($dates[34])
+        ->and($dependent->dailySnapshots()->max('date'))->toBe($dates[34])
+        ->and($source->refresh()->end_date)->toBeNull();
+});
+
+it('protects saved source results when the requested period exceeds its end date', function () {
+    [$source, $dependent, $dates] = navSourceScenario();
+    $source->update(['end_date' => $dates[30]]);
+    saveNavSourcePoint($source, $dates[0], 123);
+    expect(fn () => app(StartBacktestRunAction::class)->execute($dependent))
+        ->toThrow(ValidationException::class, 'must cover the final trading day');
+    expect((float) $source->dailySnapshots()->sole()->nav)->toBe(123.0);
+});
+
 it('completes the full source before running the dependent and uses decision date NAV', function (bool $nextDay) {
     [$source, $dependent, $dates] = navSourceScenario($nextDay);
     $startedDependent = false;

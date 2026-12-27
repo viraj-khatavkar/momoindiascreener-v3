@@ -1,3 +1,5 @@
+export type FilterScopes = Record<string, 'entry' | 'exit' | 'off'>;
+
 export interface Backtest {
     id: number;
     name: string;
@@ -7,6 +9,8 @@ export interface Backtest {
     progress: number;
     max_stocks_to_hold: number;
     worst_rank_held: number;
+    apply_worst_rank_held: boolean;
+    filter_scopes: FilterScopes | null;
     apply_hold_above_dma: boolean;
     hold_above_dma_period: number;
     execute_next_trading_day: boolean;
@@ -37,6 +41,7 @@ export interface Backtest {
     stamp_charges_rate: number | string;
     initial_capital: number | string;
     start_date: string;
+    end_date: string | null;
     started_at: string | null;
     completed_at: string | null;
     settings_changed_at: string | null;
@@ -45,6 +50,8 @@ export interface Backtest {
     sort_by: string;
     sort_direction: string;
     median_volume_one_year: number;
+    liquidity_top_percent: number | null;
+    liquidity_floor: number | null;
     minimum_return_one_year: number | string;
     apply_ma: boolean;
     above_ma_200: boolean;

@@ -56,6 +56,15 @@ it('requires 100 consecutive missing market trading days rather than calendar da
     'quote resumes after 100 missing days' => [103, 102, true],
 ]);
 
+it('ignores a delisting confirmed after the selected end date', function () {
+    $dates = seedAssumedDelistingPrices(103, [0, 1, 2]);
+    $backtest = assumedDelistingBacktest(['end_date' => $dates[101]->toDateString()]);
+    runWithSharedAssumedDelistingData($backtest);
+
+    expect($backtest->trades()->sole()->symbol)->toBe('A')
+        ->and($backtest->dailySnapshots()->count())->toBe(102);
+});
+
 it('checks all quotes after a stock leaves the selected universe', function () {
     $dates = seedAssumedDelistingPrices(103, [0, 1]);
     foreach ($dates->slice(2) as $date) {

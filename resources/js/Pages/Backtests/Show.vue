@@ -629,6 +629,7 @@
                             </div>
                         </div>
                     </details>
+                    <LiquidityHistoryChart v-if="liquidityHistory.length" :points="liquidityHistory" />
                     <div id="bt-positions" class="scroll-mt-48 space-y-6 sm:scroll-mt-36">
                         <!-- Final Holdings (IMMEDIATE — from summaryMetrics) -->
                         <div
@@ -1170,6 +1171,7 @@ import BacktestRunProgress from '@/Pages/Backtests/partials/BacktestRunProgress.
 import BacktestSettingsForm from '@/Pages/Backtests/partials/BacktestSettingsForm.vue';
 import BacktestStrategyRules from '@/Pages/Backtests/partials/BacktestStrategyRules.vue';
 import CashAllocationChart from '@/Pages/Backtests/partials/CashAllocationChart.vue';
+import LiquidityHistoryChart from '@/Pages/Backtests/partials/LiquidityHistoryChart.vue';
 import DrawdownChart from '@/Pages/Backtests/partials/DrawdownChart.vue';
 import DuplicateBacktestButton from '@/Pages/Backtests/partials/DuplicateBacktestButton.vue';
 import MarketCapAllocationChart from '@/Pages/Backtests/partials/MarketCapAllocationChart.vue';
@@ -1262,10 +1264,14 @@ function setTab(tab: Tab): void {
 
 // --- Settings form ---
 
+const liquidityHistory = computed(() => props.dailySnapshots.flatMap((snapshot) => snapshot.liquidity ? [snapshot.liquidity] : []));
+
 const form = useForm({
     name: props.backtest.name,
     max_stocks_to_hold: props.backtest.max_stocks_to_hold,
     worst_rank_held: props.backtest.worst_rank_held,
+    apply_worst_rank_held: props.backtest.apply_worst_rank_held ?? true,
+    filter_scopes: props.backtest.filter_scopes ?? null,
     apply_hold_above_dma: props.backtest.apply_hold_above_dma,
     hold_above_dma_period: props.backtest.hold_above_dma_period,
     execute_next_trading_day: props.backtest.execute_next_trading_day,
@@ -1294,11 +1300,14 @@ const form = useForm({
     gst_rate: props.backtest.gst_rate,
     stamp_charges_rate: props.backtest.stamp_charges_rate,
     start_date: props.backtest.start_date ? props.backtest.start_date.substring(0, 10) : '2011-01-05',
+    end_date: props.backtest.end_date ?? null,
     index: props.backtest.index,
     unique_etf_per_index: props.backtest.unique_etf_per_index,
     sort_by: props.backtest.sort_by,
     sort_direction: props.backtest.sort_direction,
     median_volume_one_year: props.backtest.median_volume_one_year,
+    liquidity_top_percent: props.backtest.liquidity_top_percent ?? null,
+    liquidity_floor: props.backtest.liquidity_floor ?? null,
     minimum_return_one_year: props.backtest.minimum_return_one_year,
     apply_ma: props.backtest.apply_ma,
     above_ma_200: props.backtest.above_ma_200,
@@ -1372,12 +1381,21 @@ const form = useForm({
 
 const reviewingCompletedRun = computed(() => activeTab.value === 'results' && props.backtest.status === 'completed' && !form.isDirty);
 
+function settingsPayload(data: ReturnType<typeof form.data>) {
+    return {
+        ...data,
+        use_latest_date: data.end_date === null,
+        use_relative_liquidity: data.liquidity_top_percent !== null,
+        use_liquidity_floor: data.liquidity_floor !== null,
+    };
+}
+
 function save(): void {
     if (props.settingsLocked || form.processing) {
         return;
     }
 
-    form.transform((data) => data).put(`/backtests/${props.backtest.id}`, {
+    form.transform(settingsPayload).put(`/backtests/${props.backtest.id}`, {
         preserveScroll: true,
         onSuccess: () => form.defaults(),
     });
@@ -1388,7 +1406,7 @@ function saveAndRun(): void {
         return;
     }
 
-    form.transform((data) => ({ ...data, run: true })).put(`/backtests/${props.backtest.id}`, {
+    form.transform((data) => ({ ...settingsPayload(data), run: true })).put(`/backtests/${props.backtest.id}`, {
         onSuccess: () => {
             form.defaults();
             setTab('results');

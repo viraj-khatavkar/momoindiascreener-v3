@@ -89,7 +89,7 @@ class BacktestsController extends Controller
             'summaryMetrics' => fn () => $backtest->summaryMetrics,
             'dailySnapshots' => $isCompleted
                 ? Inertia::defer(fn () => $backtest->dailySnapshots()->orderBy('date')->get([
-                    'id', 'backtest_id', 'date', 'nav', 'portfolio_value', 'cash', 'total_value', 'holdings_count',
+                    'id', 'backtest_id', 'date', 'nav', 'portfolio_value', 'cash', 'total_value', 'holdings_count', 'liquidity',
                 ]), 'charts')
                 : [],
             'defaultBenchmark' => $isCompleted

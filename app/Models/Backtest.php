@@ -25,6 +25,11 @@ class Backtest extends Model
     use HasFactory;
 
     protected $attributes = [
+        'end_date' => null,
+        'apply_worst_rank_held' => true,
+        'filter_scopes' => null,
+        'liquidity_top_percent' => null,
+        'liquidity_floor' => null,
         'is_public' => false,
         'rebalance_month' => null,
         'unique_etf_per_index' => false,
@@ -41,6 +46,11 @@ class Backtest extends Model
     protected function casts(): array
     {
         return [
+            'end_date' => 'date:Y-m-d',
+            'apply_worst_rank_held' => 'boolean',
+            'filter_scopes' => 'array',
+            'liquidity_top_percent' => 'integer',
+            'liquidity_floor' => 'integer',
             'is_public' => 'boolean',
             'unique_etf_per_index' => 'boolean',
             'apply_marketcap' => 'boolean',
@@ -124,6 +134,13 @@ class Backtest extends Model
     {
         return $this->cash_call->usesIndexDma()
             && $this->cash_call_source === BacktestCashCallSourceEnum::Backtest;
+    }
+
+    public function throughDate(?string $limit = null): ?string
+    {
+        $end = $this->end_date?->toDateString();
+
+        return $end !== null && ($limit === null || $end < $limit) ? $end : $limit;
     }
 
     public function cashCallBacktest(): BelongsTo

@@ -13,6 +13,7 @@ class BacktestDailySnapshot extends Model
     {
         return [
             'date' => 'date',
+            'liquidity' => 'array',
             'market_cap_allocation' => 'array',
             'market_cap_allocation_calculated_at' => 'datetime',
         ];

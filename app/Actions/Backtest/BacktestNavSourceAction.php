@@ -65,11 +65,17 @@ class BacktestNavSourceAction
         return $this->tradingCalendar->latestDates(
             $backtest->index,
             $backtest->start_date?->toDateString() ?? '2011-01-05',
+            $backtest->throughDate(),
         )->first();
     }
 
     public function validateHistory(Backtest $backtest, Backtest $source, string $throughDate): void
     {
+        if ($source->throughDate($throughDate) < $throughDate) {
+            throw ValidationException::withMessages([
+                'cash_call_backtest_id' => 'The source backtest must cover the final trading day of this backtest.',
+            ]);
+        }
         $dates = $this->calendar($backtest, $throughDate)->pluck('date');
         $sourceDates = $this->calendar($source, $throughDate)->pluck('date');
         $period = (int) $backtest->cash_call_dma_period;

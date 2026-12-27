@@ -32,6 +32,9 @@ class RunBacktestAction
 
     private array $holdings = [];
 
+    /** Decision-day liquidity for this execution session, including forced replacements. */
+    private ?array $liquidity = null;
+
     private float $cash;
 
     private float $stopLossCash = 0;
@@ -85,6 +88,7 @@ class RunBacktestAction
 
     public function execute(Backtest $backtest, ?string $throughDate = null): void
     {
+        $throughDate = $backtest->throughDate($throughDate);
         $this->startDates->validate($backtest);
         $this->validateFnoMembership($backtest, $throughDate);
         $this->initialCapital = (float) $backtest->initial_capital;
@@ -155,6 +159,7 @@ class RunBacktestAction
         foreach ($tradingDates as $date) {
             $dateStr = $date->format('Y-m-d');
             $dayIndex++;
+            $this->liquidity = null;
 
             // Step A: Mark-to-market FIRST (loads today's prices for held stocks)
             $dailyPrices = $this->markToMarket($date);
@@ -202,6 +207,7 @@ class RunBacktestAction
                 'cash' => round($totalCash, 2),
                 'total_value' => round($totalValue, 2),
                 'holdings_count' => count($this->holdings),
+                'liquidity' => $this->liquidity === null ? null : json_encode($this->liquidity, JSON_THROW_ON_ERROR),
             ];
 
             if (count($this->snapshotBatch) >= 100) {
@@ -225,6 +231,7 @@ class RunBacktestAction
 
     public function validateDataAvailability(Backtest $backtest, ?string $throughDate = null, bool $validateSourceNav = true): void
     {
+        $throughDate = $backtest->throughDate($throughDate);
         $this->startDates->validate($backtest);
         $this->rebalanceSchedule->validateMonth($backtest);
         $this->validateFnoMembership($backtest, $throughDate);
@@ -237,7 +244,7 @@ class RunBacktestAction
 
         if ($dates->count() < 2) {
             throw ValidationException::withMessages([
-                'start_date' => 'Insufficient trading data. At least two trading dates are required from the selected start date.',
+                'start_date' => 'Insufficient trading data. At least two trading dates are required within the selected period.',
             ]);
         }
 
@@ -354,11 +361,13 @@ class RunBacktestAction
             });
     }
 
-    private function rankedStocksForExecution(Backtest $backtest, string $executionDate, string $decisionDate): Collection
+    /** @return array{Collection, list<string>} */
+    private function rankedStocksForExecution(Backtest $backtest, string $executionDate, string $decisionDate, array $heldSymbols = []): array
     {
-        $rankedStocks = $this->filtersAction->execute($backtest, $decisionDate);
+        $decision = $this->filtersAction->forDecision($backtest, $decisionDate, $heldSymbols);
+        $this->liquidity = $decision['liquidity'];
 
-        return $this->withExecutionPrices($rankedStocks, $executionDate, $decisionDate);
+        return [$this->withExecutionPrices($decision['stocks'], $executionDate, $decisionDate), $decision['blockedBuys']];
     }
 
     private function withExecutionPrices(Collection $stocks, string $executionDate, string $decisionDate): Collection
@@ -415,7 +424,8 @@ class RunBacktestAction
     {
         $filterDate = $filterDate ?? $date->format('Y-m-d');
         $executionDateStr = $date->format('Y-m-d');
-        $rankedStocks = $this->rankedStocksForExecution($backtest, $executionDateStr, $filterDate);
+        $heldSymbols = array_values(array_filter(array_keys($this->holdings), fn ($symbol) => ! $this->isDefensiveGold($symbol)));
+        [$rankedStocks, $blockedAdds] = $this->rankedStocksForExecution($backtest, $executionDateStr, $filterDate, $heldSymbols);
         $rankedBySymbol = $rankedStocks->keyBy('symbol');
 
         // Circuit set is keyed on the execution date, so the rule still honors
@@ -457,7 +467,7 @@ class RunBacktestAction
             }
             if (! $rankedBySymbol->has($symbol)) {
                 $excludedSymbols[] = $symbol;
-            } elseif ($rankedBySymbol->get($symbol)->rank > $backtest->worst_rank_held) {
+            } elseif ($backtest->apply_worst_rank_held && $rankedBySymbol->get($symbol)->rank > $backtest->worst_rank_held) {
                 $symbolsToSell[$symbol] = 'Rank exceeded threshold ('.$rankedBySymbol->get($symbol)->rank.' > '.$backtest->worst_rank_held.')';
             }
         }
@@ -476,9 +486,11 @@ class RunBacktestAction
             $symbolsToSell = $this->applyHoldAboveDmaOverride($backtest, $filterDate, $symbolsToSell);
         }
 
+        // A retained holding can still have a rank without qualifying for any purchase.
+        $blockedStockBuys = [...$blockedBuySymbols, ...$blockedAdds];
         $eligibleStocks = $rankedStocks
             ->filter(fn (BacktestNseInstrumentPrice $stock): bool => (float) $stock->close_adjusted > 0)
-            ->filter(fn (BacktestNseInstrumentPrice $stock): bool => ! in_array($stock->symbol, $blockedBuySymbols, true))
+            ->filter(fn (BacktestNseInstrumentPrice $stock): bool => ! in_array($stock->symbol, $blockedStockBuys, true))
             ->filter(fn (BacktestNseInstrumentPrice $stock): bool => ! isset($this->circuitSymbols[$stock->symbol]))
             ->filter(fn (BacktestNseInstrumentPrice $stock): bool => ! $this->isBeSeriesEntryBlocked($backtest, $stock))
             ->filter(fn (BacktestNseInstrumentPrice $stock): bool => ! $this->isDemergerEntryBlocked($stock->symbol, $executionDateStr))
@@ -487,9 +499,9 @@ class RunBacktestAction
 
         if ($cashCall === BacktestCashCallEnum::NoCashCall && $eligibleStocks->isEmpty()) {
             if ($backtest->weightage->rebalancesHoldings()) {
-                $this->rebalanceWeights($backtest, $date, $rankedBySymbol, collect(), $filterDate);
+                $this->rebalanceWeights($backtest, $date, $rankedBySymbol, collect(), $filterDate, $blockedAdds);
             } else {
-                $this->topUpHeldStocks($backtest, $date, $this->cash);
+                $this->topUpHeldStocks($backtest, $date, $this->cash, $blockedAdds);
             }
 
             return;
@@ -516,13 +528,13 @@ class RunBacktestAction
             ->take(max($remainingSlots, 0));
 
         if ($backtest->weightage->rebalancesHoldings()) {
-            $this->rebalanceWeights($backtest, $date, $rankedBySymbol, $buyCandidates, $filterDate);
+            $this->rebalanceWeights($backtest, $date, $rankedBySymbol, $buyCandidates, $filterDate, $blockedAdds);
         } else {
             $this->equalWeightBuy($backtest, $date, $buyCandidates);
         }
 
         if ($cashCall === BacktestCashCallEnum::NoCashCall && ! $backtest->weightage->usesRankOrPriceWeights()) {
-            $this->topUpHeldStocks($backtest, $date, $this->cash);
+            $this->topUpHeldStocks($backtest, $date, $this->cash, $blockedAdds);
         }
     }
 
@@ -794,7 +806,7 @@ class RunBacktestAction
             return;
         }
 
-        $rankedStocks = $this->rankedStocksForExecution($backtest, $dateStr, $decisionDate);
+        [$rankedStocks] = $this->rankedStocksForExecution($backtest, $dateStr, $decisionDate);
         $previousCircuitSymbols = $this->circuitSymbols;
 
         try {
@@ -846,7 +858,7 @@ class RunBacktestAction
         }
     }
 
-    private function topUpHeldStocks(Backtest $backtest, Carbon $date, float $budget): void
+    private function topUpHeldStocks(Backtest $backtest, Carbon $date, float $budget, array $blockedAdds): void
     {
         if ($budget <= 0 || empty($this->holdings)) {
             return;
@@ -854,7 +866,7 @@ class RunBacktestAction
 
         $stocks = BacktestNseInstrumentPrice::query()
             ->where('date', $date->format('Y-m-d'))
-            ->whereIn('symbol', array_keys($this->holdings))
+            ->whereIn('symbol', array_diff(array_keys($this->holdings), $blockedAdds))
             ->orderBy('symbol')
             ->get(['symbol', 'name', 'series', 'close_adjusted', 'close_raw', 'volatility_one_year'])
             ->filter(fn (BacktestNseInstrumentPrice $stock): bool => (float) $stock->close_adjusted > 0
@@ -926,7 +938,7 @@ class RunBacktestAction
         }
     }
 
-    private function rebalanceWeights(Backtest $backtest, Carbon $date, Collection $rankedBySymbol, Collection $buyCandidates, string $decisionDate): void
+    private function rebalanceWeights(Backtest $backtest, Carbon $date, Collection $rankedBySymbol, Collection $buyCandidates, string $decisionDate, array $blockedAdds): void
     {
         $portfolioValue = $this->calculatePortfolioValue();
         $totalValue = $portfolioValue + $this->cash;
@@ -1009,7 +1021,7 @@ class RunBacktestAction
         $totalBuyBudget = 0;
 
         foreach ($allTargetStocks as $symbol => $stock) {
-            if (! isset($targets[$symbol])) {
+            if (! isset($targets[$symbol]) || in_array($symbol, $blockedAdds, true)) {
                 continue;
             }
 
@@ -1151,6 +1163,7 @@ class RunBacktestAction
             ->keyBy('symbol');
 
         $reasons = [];
+        $exitRules = new BacktestFilterRules($backtest, 'exit');
 
         foreach ($symbols as $symbol) {
             $stock = $stocks->get($symbol);
@@ -1195,51 +1208,16 @@ class RunBacktestAction
                 }
             }
 
-            if ($stock->median_volume_one_year < $backtest->median_volume_one_year) {
+            if ($this->liquidity !== null) {
+                $threshold = $this->liquidity['effective'];
+                if ($threshold === null || $stock->median_volume_one_year < $threshold) {
+                    $failures[] = $threshold === null ? 'No positive liquidity data' : 'Median traded value below ₹'.number_format($threshold);
+                }
+            } elseif ($stock->median_volume_one_year < $backtest->median_volume_one_year) {
                 $failures[] = 'Volume below threshold';
             }
 
-            if ($backtest->minimum_return_one_year > -100 && $stock->absolute_return_one_year <= $backtest->minimum_return_one_year) {
-                $failures[] = 'Return below minimum ('.$stock->absolute_return_one_year.'%)';
-            }
-
-            if ($backtest->apply_ma) {
-                if ($backtest->above_ma_200 && $stock->close_adjusted <= $stock->ma_200) {
-                    $failures[] = 'Below 200-day MA';
-                }
-                if ($backtest->above_ma_100 && $stock->close_adjusted <= $stock->ma_100) {
-                    $failures[] = 'Below 100-day MA';
-                }
-                if ($backtest->above_ma_50 && $stock->close_adjusted <= $stock->ma_50) {
-                    $failures[] = 'Below 50-day MA';
-                }
-                if ($backtest->above_ma_20 && $stock->close_adjusted <= $stock->ma_20) {
-                    $failures[] = 'Below 20-day MA';
-                }
-            }
-
-            if ($backtest->apply_ema) {
-                if ($backtest->above_ema_200 && $stock->close_adjusted <= $stock->ema_200) {
-                    $failures[] = 'Below 200-day EMA';
-                }
-                if ($backtest->above_ema_100 && $stock->close_adjusted <= $stock->ema_100) {
-                    $failures[] = 'Below 100-day EMA';
-                }
-                if ($backtest->above_ema_50 && $stock->close_adjusted <= $stock->ema_50) {
-                    $failures[] = 'Below 50-day EMA';
-                }
-                if ($backtest->above_ema_20 && $stock->close_adjusted <= $stock->ema_20) {
-                    $failures[] = 'Below 20-day EMA';
-                }
-            }
-
-            if ($stock->away_from_high_all_time <= -$backtest->away_from_high_all_time) {
-                $failures[] = 'Too far from ATH ('.$stock->away_from_high_all_time.'%)';
-            }
-
-            if ($stock->away_from_high_one_year <= -$backtest->away_from_high_one_year) {
-                $failures[] = 'Too far from 1Y high ('.$stock->away_from_high_one_year.'%)';
-            }
+            $failures = [...$failures, ...$exitRules->failures($stock)];
 
             if ($stock->circuits_one_year > $backtest->circuits_one_year) {
                 $failures[] = 'Too many circuits ('.$stock->circuits_one_year.')';
@@ -1254,10 +1232,6 @@ class RunBacktestAction
             }
             if (! empty($series) && ! in_array($stock->series, $series)) {
                 $failures[] = 'Series mismatch ('.$stock->series.')';
-            }
-
-            if ($backtest->ignore_above_beta < 100 && $stock->beta > $backtest->ignore_above_beta) {
-                $failures[] = 'Beta too high ('.$stock->beta.' > '.$backtest->ignore_above_beta.')';
             }
 
             $reasons[$symbol] = ! empty($failures)

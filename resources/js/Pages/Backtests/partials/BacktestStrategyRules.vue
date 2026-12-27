@@ -32,9 +32,10 @@
                 <span class="rounded-md bg-gray-100 px-2 py-0.5 text-xs text-gray-700">
                     {{ rebalanceDescription(backtest.rebalance_frequency, backtest.rebalance_day, backtest.rebalance_month) }}
                 </span>
-                <span v-if="backtest.worst_rank_held > 0" class="rounded-md bg-gray-100 px-2 py-0.5 text-xs text-gray-700">
+                <span v-if="backtest.apply_worst_rank_held !== false" class="rounded-md bg-gray-100 px-2 py-0.5 text-xs text-gray-700">
                     Worst rank {{ backtest.worst_rank_held }}
                 </span>
+                <span v-else class="rounded-md bg-gray-100 px-2 py-0.5 text-xs text-gray-700">Rank exit off</span>
                 <span v-if="backtest.apply_hold_above_dma" class="rounded-md bg-gray-100 px-2 py-0.5 text-xs text-gray-700">
                     Hold above DMA {{ backtest.hold_above_dma_period }}
                 </span>
@@ -54,7 +55,7 @@
                     Assumed delisting · 100 trading days · Uses future data
                 </span>
                 <span v-if="backtest.start_date" class="rounded-md bg-gray-100 px-2 py-0.5 text-xs text-gray-700">
-                    From {{ formatStartDate(backtest.start_date) }}
+                    {{ formatDate(backtest.start_date) }} through {{ backtest.end_date ? formatDate(backtest.end_date) : 'latest' }}
                 </span>
             </div>
         </div>
@@ -148,7 +149,7 @@
 
 <script setup lang="ts">
 import type { Backtest } from '@/types/app/Models/Backtest';
-import { formatCompactNumber, formatCurrencyShort } from '@/utils/format';
+import { formatCompactNumber, formatCurrencyShort, formatDate } from '@/utils/format';
 import { rebalanceDescription } from '@/utils/backtestRebalance';
 
 defineProps<{
@@ -263,47 +264,27 @@ function formatApplyFiltersOn(value: string): string {
     return labels[value] || formatSnakeCase(value);
 }
 
-function formatStartDate(value: string): string {
-    return new Date(value).toLocaleDateString('en-IN', { month: 'short', year: 'numeric' });
-}
-
 function activeFilters(bt: Backtest): string[] {
     const filters: string[] = [];
+    function scoped(key: string, label: string): void {
+        const scope = bt.filter_scopes?.[key];
+        if (scope !== 'off') {
+            filters.push(scope ? label + (scope === 'entry' ? ' · Entry only' : ' · Exit only') : label);
+        }
+    }
 
     if (bt.index === 'etf' && bt.unique_etf_per_index) {
         filters.push('One ETF per underlying index · highest one-year median volume');
     }
 
-    // Moving Averages
-    if (bt.apply_ma) {
-        const above: number[] = [];
-        const below: number[] = [];
-        if (bt.above_ma_200) above.push(200);
-        if (bt.above_ma_100) above.push(100);
-        if (bt.above_ma_50) above.push(50);
-        if (bt.above_ma_20) above.push(20);
-        if (bt.below_ma_200) below.push(200);
-        if (bt.below_ma_100) below.push(100);
-        if (bt.below_ma_50) below.push(50);
-        if (bt.below_ma_20) below.push(20);
-        if (above.length) filters.push('Above MA ' + above.join(', '));
-        if (below.length) filters.push('Below MA ' + below.join(', '));
-    }
-
-    // Exponential Moving Averages
-    if (bt.apply_ema) {
-        const above: number[] = [];
-        const below: number[] = [];
-        if (bt.above_ema_200) above.push(200);
-        if (bt.above_ema_100) above.push(100);
-        if (bt.above_ema_50) above.push(50);
-        if (bt.above_ema_20) above.push(20);
-        if (bt.below_ema_200) below.push(200);
-        if (bt.below_ema_100) below.push(100);
-        if (bt.below_ema_50) below.push(50);
-        if (bt.below_ema_20) below.push(20);
-        if (above.length) filters.push('Above EMA ' + above.join(', '));
-        if (below.length) filters.push('Below EMA ' + below.join(', '));
+    for (const type of ['ma', 'ema'] as const) {
+        if (!bt[`apply_${type}`]) continue;
+        for (const direction of ['above', 'below'] as const) {
+            for (const period of [200, 100, 50, 20] as const) {
+                const field = `${direction}_${type}_${period}` as const;
+                if (bt[field]) scoped(field, `${direction === 'above' ? 'Above' : 'Below'} ${type.toUpperCase()} ${period}`);
+            }
+        }
     }
 
     if (bt.apply_marketcap) {
@@ -321,30 +302,29 @@ function activeFilters(bt: Backtest): string[] {
 
     // Beta (100 is the "off" sentinel)
     if (Number(bt.ignore_above_beta) < 100) {
-        filters.push('Beta < ' + bt.ignore_above_beta);
+        scoped('ignore_above_beta', 'Beta ≤ ' + bt.ignore_above_beta);
     }
 
     // Volume
-    if (bt.median_volume_one_year > 0) {
-        filters.push('Vol > ' + formatCompactNumber(bt.median_volume_one_year));
+    if (bt.liquidity_top_percent) {
+        filters.push(`Top ${bt.liquidity_top_percent}% by median traded value` + (bt.liquidity_floor ? ` · Minimum ${formatCurrencyShort(bt.liquidity_floor)}` : ''));
+    } else if (bt.median_volume_one_year > 0) {
+        filters.push('Median traded value ≥ ' + formatCurrencyShort(bt.median_volume_one_year));
     }
 
     // Away from high (100 is the "off" sentinel)
     if (bt.away_from_high_all_time < 100) {
-        filters.push('Within ' + bt.away_from_high_all_time + '% of ATH');
+        scoped('away_from_high_all_time', 'Within ' + bt.away_from_high_all_time + '% of ATH');
     }
     if (bt.away_from_high_one_year < 100) {
-        filters.push('Within ' + bt.away_from_high_one_year + '% of 1Y high');
+        scoped('away_from_high_one_year', 'Within ' + bt.away_from_high_one_year + '% of 1Y high');
     }
 
     // Positive days (0 is the "off" sentinel)
-    const positiveDays: string[] = [];
-    if (bt.positive_days_percent_one_year > 0) positiveDays.push('1Y ≥ ' + bt.positive_days_percent_one_year + '%');
-    if (bt.positive_days_percent_nine_months > 0) positiveDays.push('9M ≥ ' + bt.positive_days_percent_nine_months + '%');
-    if (bt.positive_days_percent_six_months > 0) positiveDays.push('6M ≥ ' + bt.positive_days_percent_six_months + '%');
-    if (bt.positive_days_percent_three_months > 0) positiveDays.push('3M ≥ ' + bt.positive_days_percent_three_months + '%');
-    if (bt.positive_days_percent_one_months > 0) positiveDays.push('1M ≥ ' + bt.positive_days_percent_one_months + '%');
-    if (positiveDays.length) filters.push('Positive days ' + positiveDays.join(', '));
+    for (const [window, name] of [['one_year', '1Y'], ['nine_months', '9M'], ['six_months', '6M'], ['three_months', '3M'], ['one_months', '1M']] as const) {
+        const field = `positive_days_percent_${window}` as const;
+        if (bt[field] > 0) scoped(field, `Positive days ${name} ≥ ${bt[field]}%`);
+    }
 
     // Circuits (300 is the "off" sentinel — anything below it is a live filter)
     const circuits: string[] = [];
@@ -364,7 +344,7 @@ function activeFilters(bt: Backtest): string[] {
 
     // Min return (the engine applies this filter for any value above -100)
     if (Number(bt.minimum_return_one_year) > -100) {
-        filters.push('Min Return 1Y > ' + bt.minimum_return_one_year + '%');
+        scoped('minimum_return_one_year', 'Min Return 1Y > ' + bt.minimum_return_one_year + '%');
     }
 
     // Custom filters

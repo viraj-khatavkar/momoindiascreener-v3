@@ -1,8 +1,56 @@
 <?php
 
+use App\Actions\Backtest\StartBacktestRunAction;
 use App\Models\Backtest;
 use App\Models\Screen;
 use App\Models\User;
+
+it('edits entry and exit rules with relative liquidity and a bounded period on mobile', function () {
+    $user = User::factory()->create(['is_paid' => true]);
+    $backtest = Backtest::factory()->for($user)->create(['ignore_above_beta' => 1.25]);
+    $this->actingAs($user);
+
+    $page = visit('/backtests/'.$backtest->id.'?tab=settings')->resize(390, 844)
+        ->assertDisabled('end_date')->uncheck('use_latest_date')->fill('end_date', '2019-12-31')
+        ->uncheck('apply_worst_rank_held')->assertDisabled('worst_rank_held')
+        ->click('Relative liquidity')->fill('liquidity_top_percent', '35')
+        ->check('use_liquidity_floor')->fill('liquidity_floor', '2500000')
+        ->assertChecked('ignore_above_beta_entry')->uncheck('ignore_above_beta_exit')
+        ->press('#backtest-section-ema > button')->click('Apply EMA Filters')
+        ->check('above_ema_50_entry')->check('above_ema_200_exit')
+        ->press('Save')->assertSee('Settings saved.')->refresh()
+        ->assertValue('end_date', '2019-12-31')->assertDisabled('worst_rank_held')
+        ->assertValue('liquidity_top_percent', '35')->assertValue('liquidity_floor', '2500000')
+        ->assertChecked('ignore_above_beta_entry')->assertNotChecked('ignore_above_beta_exit')
+        ->assertChecked('above_ema_50_entry')->assertNotChecked('above_ema_50_exit')
+        ->assertNotChecked('above_ema_200_entry')->assertChecked('above_ema_200_exit')
+        ->assertNoJavaScriptErrors();
+    expect($page->script('document.documentElement.scrollWidth <= window.innerWidth'))->toBeTrue()
+        ->and($backtest->refresh()->filter_scopes)->toEqual([
+            'ignore_above_beta' => 'entry', 'above_ema_50' => 'entry', 'above_ema_200' => 'exit',
+        ]);
+
+    $page->check('use_latest_date')->click('Fixed traded value')->check('apply_worst_rank_held')
+        ->check('ignore_above_beta_exit')->uncheck('above_ema_50_entry')->uncheck('above_ema_200_exit')
+        ->press('Save')->assertSee('Settings saved.')->assertNoJavaScriptErrors();
+    expect($backtest->refresh()->end_date)->toBeNull()
+        ->and($backtest->liquidity_top_percent)->toBeNull()->and($backtest->liquidity_floor)->toBeNull()
+        ->and($backtest->filter_scopes)->toBeNull()->and($backtest->apply_worst_rank_held)->toBeTrue();
+});
+
+it('shows the saved liquidity history on the results page', function () {
+    $user = User::factory()->create(['is_paid' => true]);
+    $backtest = Backtest::factory()->for($user)->create(['start_date' => '2024-01-08', 'liquidity_top_percent' => 50]);
+    foreach (['2024-01-08', '2024-01-09'] as $date) {
+        createScreenResultRow('A', 'A', $date);
+        createScreenResultRow('B', 'B', $date, ['median_volume_one_year' => 5000]);
+    }
+    app(StartBacktestRunAction::class)->execute($backtest);
+    $this->actingAs($user);
+    visit('/backtests/'.$backtest->id)->assertSee('Historical liquidity cutoff')
+        ->assertSee('1 of 2 qualify')->click('View all decision dates')
+        ->assertSee('₹2,00,00,000')->assertNoJavaScriptErrors();
+});
 
 it('previews and saves the new rebalance controls across frequency changes', function () {
     $user = User::factory()->create(['is_paid' => true]);
