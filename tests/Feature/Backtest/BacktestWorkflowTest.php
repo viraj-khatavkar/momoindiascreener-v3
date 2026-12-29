@@ -5,9 +5,11 @@ use App\Actions\Backtest\CalculateBacktestMetricsAction;
 use App\Actions\Backtest\RunBacktestAction;
 use App\Actions\Backtest\StartBacktestRunAction;
 use App\Actions\Backtest\StoreMarketCapAllocationAction;
+use App\Enums\AdminProcessRunStatusEnum;
 use App\Enums\BacktestCashCallEnum;
 use App\Enums\BacktestStatusEnum;
 use App\Jobs\RunBacktestJob;
+use App\Models\AdminProcessRun;
 use App\Models\Backtest;
 use App\Models\BacktestDailySnapshot;
 use App\Models\BacktestSummaryMetric;
@@ -636,6 +638,52 @@ it('queues a run from the standalone run endpoint', function () {
     Queue::assertPushed(RunBacktestJob::class);
 });
 
+it('uses the last completed session for validation and simulation until the next run', function (?string $endDate) {
+    $backtest = Backtest::factory()->create(['start_date' => '2024-01-08', 'end_date' => $endDate]);
+    seedRunAvailability($backtest);
+    createScreenResultRow('AVAILABLE', 'Available stock', '2024-01-10', ['close_adjusted' => 200]);
+    $run = AdminProcessRun::factory()->create(['process_date' => '2024-01-10', 'status' => AdminProcessRunStatusEnum::InProgress]);
+
+    app(StartBacktestRunAction::class)->execute($backtest);
+    expect($backtest->dailySnapshots()->orderBy('date')->toBase()->pluck('date')->all())->toBe(['2024-01-08', '2024-01-09'])
+        ->and($backtest->summaryMetrics()->sole()->getRawOriginal('end_date'))->toBe('2024-01-09');
+
+    $run->update(['status' => AdminProcessRunStatusEnum::Completed]);
+    app(StartBacktestRunAction::class)->execute($backtest);
+    expect($backtest->dailySnapshots()->count())->toBe(3)
+        ->and($backtest->summaryMetrics()->sole()->getRawOriginal('end_date'))->toBe('2024-01-10');
+})->with(['latest' => null, 'saved end date' => '2024-01-10']);
+
+it('keeps saved results when the second trading day is still being processed', function () {
+    $backtest = Backtest::factory()->create(['start_date' => '2024-01-08']);
+    seedBacktestResults($backtest);
+    seedRunAvailability($backtest);
+    AdminProcessRun::factory()->create(['process_date' => '2024-01-09']);
+
+    expect(fn () => app(StartBacktestRunAction::class)->execute($backtest))->toThrow(ValidationException::class, 'Insufficient trading data');
+    expect($backtest->refresh()->status)->toBe(BacktestStatusEnum::Failed)
+        ->and($backtest->dailySnapshots()->sole()->date->toDateString())->toBe('2011-01-05')
+        ->and($backtest->trades()->count())->toBe(1)
+        ->and($backtest->summaryMetrics()->exists())->toBeTrue();
+});
+
+it('keeps the validated end date if the daily update finishes before simulation', function () {
+    $backtest = Backtest::factory()->create(['start_date' => '2024-01-08']);
+    seedRunAvailability($backtest);
+    createScreenResultRow('AVAILABLE', 'Available stock', '2024-01-10');
+    $run = AdminProcessRun::factory()->create(['process_date' => '2024-01-10', 'status' => AdminProcessRunStatusEnum::InProgress]);
+    DB::listen(function (QueryExecuted $query) use ($run): void {
+        if (str_starts_with($query->sql, 'delete') && str_contains($query->sql, 'backtest_daily_snapshots')) {
+            $run->update(['status' => AdminProcessRunStatusEnum::Completed]);
+        }
+    });
+
+    app(StartBacktestRunAction::class)->execute($backtest);
+
+    expect($run->refresh()->status)->toBe(AdminProcessRunStatusEnum::Completed)
+        ->and($backtest->summaryMetrics()->sole()->getRawOriginal('end_date'))->toBe('2024-01-09');
+});
+
 it('reports preparation progress when a queue worker starts the run', function () {
     $startedAt = now()->subMinute()->startOfSecond();
     $backtest = Backtest::factory()->create([
@@ -646,19 +694,22 @@ it('reports preparation progress when a queue worker starts the run', function (
     seedBacktestResults($backtest);
     $runAction = mock(RunBacktestAction::class);
     $runAction->shouldReceive('validateDataAvailability')->once()->with($backtest)
-        ->andReturnUsing(function (Backtest $runningBacktest): void {
+        ->andReturnUsing(function (Backtest $runningBacktest): string {
             expect($runningBacktest->trades()->count())->toBe(1)
                 ->and($runningBacktest->dailySnapshots()->count())->toBe(1)
                 ->and($runningBacktest->summaryMetrics()->exists())->toBeTrue();
+
+            return '2024-01-09';
         });
     $metricsAction = mock(CalculateBacktestMetricsAction::class);
 
     $runAction->shouldReceive('execute')
         ->once()
-        ->withArgs(function (Backtest $runningBacktest) use ($backtest): bool {
+        ->withArgs(function (Backtest $runningBacktest, string $throughDate) use ($backtest): bool {
             $runningBacktest->refresh();
 
-            expect($runningBacktest->is($backtest))->toBeTrue()
+            expect($throughDate)->toBe('2024-01-09')
+                ->and($runningBacktest->is($backtest))->toBeTrue()
                 ->and($runningBacktest->status)->toBe(BacktestStatusEnum::Running)
                 ->and($runningBacktest->progress)->toBe(1)
                 ->and($runningBacktest->started_at)->not->toBeNull()
@@ -721,7 +772,7 @@ it('marks an ordinary exception as failed at each execution stage', function (st
         'metrics' => mock(CalculateBacktestMetricsAction::class),
         'allocation' => mock(StoreMarketCapAllocationAction::class),
     ];
-    $actions['simulation']->shouldReceive('validateDataAvailability')->once()->with($backtest);
+    $actions['simulation']->shouldReceive('validateDataAvailability')->once()->with($backtest)->andReturn('2024-01-09');
     $afterFailure = false;
 
     foreach ($actions as $stage => $action) {

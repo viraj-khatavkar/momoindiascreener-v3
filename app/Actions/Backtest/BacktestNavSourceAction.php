@@ -5,6 +5,7 @@ namespace App\Actions\Backtest;
 use App\Enums\BacktestCashCallEnum;
 use App\Enums\BacktestCashCallSourceEnum;
 use App\Enums\BacktestStatusEnum;
+use App\Models\AdminProcessRun;
 use App\Models\Backtest;
 use Carbon\Carbon;
 use Illuminate\Database\Query\Builder;
@@ -124,6 +125,7 @@ class BacktestNavSourceAction
         );
 
         $values = $source->dailySnapshots()
+            ->whereNotIn('date', AdminProcessRun::unfinishedDates())
             ->whereBetween('date', [$warmupDates->last() ?? $firstDate, $lastDate])
             ->orderBy('date')->toBase()->pluck('nav', 'date')
             ->map(fn ($value): float => (float) $value)->all();

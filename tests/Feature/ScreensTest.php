@@ -1,8 +1,48 @@
 <?php
 
+use App\Enums\AdminProcessRunStatusEnum;
+use App\Models\AdminProcessRun;
 use App\Models\Screen;
 use App\Models\User;
 use Inertia\Testing\AssertableInertia as Assert;
+
+it('keeps public and saved screens and CSVs on the last completed session until publication', function (bool $historical) {
+    $screen = Screen::factory()->create([
+        'id' => Screen::PUBLIC_SCREENS[0],
+        'apply_historical_date' => $historical,
+        'historical_date' => '2026-08-03',
+    ]);
+    createScreenResultRow('READY', 'Ready', '2026-07-31');
+    createScreenResultRow('NEW', 'New', '2026-08-03');
+    if ($historical) {
+        createScreenResultRow('LATER', 'Later', '2026-08-04');
+    }
+    $run = AdminProcessRun::factory()->create(['process_date' => '2026-08-03', 'status' => AdminProcessRunStatusEnum::InProgress]);
+    $url = '/screens/'.$screen->id;
+
+    $this->get($url)->assertSuccessful()->assertInertia(fn (Assert $page) => $page
+        ->has('results', 1)->where('results.0.symbol', 'READY'));
+    $this->actingAs($screen->user)->get($url.'/edit')->assertSuccessful()->assertInertia(fn (Assert $page) => $page
+        ->has('results', 1)->where('results.0.symbol', 'READY'));
+    expect($this->get($url.'/csv')->assertSuccessful()->streamedContent())->toContain('READY')->not->toContain('NEW', 'LATER');
+
+    $run->update(['status' => AdminProcessRunStatusEnum::Completed]);
+
+    $this->get($url.'/edit')->assertInertia(fn (Assert $page) => $page->has('results', 1)->where('results.0.symbol', 'NEW'));
+    expect($this->get($url.'/csv')->assertSuccessful()->streamedContent())->toContain('NEW')->not->toContain('READY', 'LATER');
+})->with(['latest' => false, 'historical' => true]);
+
+it('returns empty results and a header-only CSV when no completed screen date is available', function () {
+    $screen = Screen::factory()->create();
+    createScreenResultRow('UNFINISHED', 'Unfinished', '2026-08-03');
+    AdminProcessRun::factory()->create(['process_date' => '2026-08-03', 'status' => AdminProcessRunStatusEnum::Failed]);
+    $url = '/screens/'.$screen->id;
+
+    $this->actingAs($screen->user)->get($url.'/edit')->assertSuccessful()->assertInertia(fn (Assert $page) => $page
+        ->has('results', 0)->has('valuationFilterWarnings', 1));
+    $csv = $this->get($url.'/csv')->assertSuccessful()->streamedContent();
+    expect(trim($csv))->toContain('name,symbol,series,date')->not->toContain('UNFINISHED', "\n");
+});
 
 it('offers saves and applies six and three month Sharpe sorting for all screen factors', function () {
     $screen = Screen::factory()->create();

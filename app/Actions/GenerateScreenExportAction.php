@@ -4,7 +4,6 @@ namespace App\Actions;
 
 use App\Actions\Backtest\BacktestSortDateAction;
 use App\Actions\Backtest\BacktestTradingCalendarAction;
-use App\Enums\AdminProcessRunStatusEnum;
 use App\Models\AdminProcessRun;
 use App\Models\BacktestNseInstrumentPrice;
 use App\Models\Screen;
@@ -47,8 +46,8 @@ class GenerateScreenExportAction
             throw ValidationException::withMessages(['export' => 'No trading data is available in the selected date range.']);
         }
 
-        $unfinishedDates = AdminProcessRun::query()->whereBetween('process_date', [$from, $through])
-            ->where('status', '!=', AdminProcessRunStatusEnum::Completed)->toBase()->pluck('process_date')->flip();
+        $unfinishedDates = AdminProcessRun::unfinishedDates()->whereBetween('process_date', [$from, $through])
+            ->toBase()->pluck('process_date')->flip();
         $screen = (new Screen)->forceFill($export->settings);
         $disk = Storage::disk('local');
         $directory = $export->directory().'/working';

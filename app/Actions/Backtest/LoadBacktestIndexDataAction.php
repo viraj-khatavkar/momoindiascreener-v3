@@ -2,6 +2,7 @@
 
 namespace App\Actions\Backtest;
 
+use App\Models\AdminProcessRun;
 use App\Models\Backtest;
 use App\Models\NseIndex;
 use Carbon\Carbon;
@@ -30,7 +31,9 @@ class LoadBacktestIndexDataAction
         $firstDate = $tradingDates->first()->toDateString();
         $lastDate = $tradingDates->last()->toDateString();
         $period = (int) $backtest->cash_call_dma_period;
-        $warmup = NseIndex::query()->where('slug', $backtest->cash_call_index)
+        $prices = NseIndex::query()->where('slug', $backtest->cash_call_index)
+            ->whereNotIn('date', AdminProcessRun::unfinishedDates());
+        $warmup = (clone $prices)
             ->where('date', '<', $firstDate)->orderByDesc('date')->limit($period - 1)
             ->toBase()->pluck('close', 'date')->reverse();
 
@@ -40,7 +43,7 @@ class LoadBacktestIndexDataAction
             ]);
         }
 
-        $values = $warmup->merge(NseIndex::query()->where('slug', $backtest->cash_call_index)
+        $values = $warmup->merge($prices
             ->whereBetween('date', [$firstDate, $lastDate])->orderBy('date')
             ->toBase()->pluck('close', 'date'))
             ->map(fn ($value): float => (float) $value)->all();

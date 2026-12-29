@@ -5,9 +5,11 @@ use App\Actions\Backtest\DuplicateBacktestAction;
 use App\Actions\Backtest\RunBacktestAction;
 use App\Actions\Backtest\StartBacktestRunAction;
 use App\Actions\Backtest\StoreMarketCapAllocationAction;
+use App\Enums\AdminProcessRunStatusEnum;
 use App\Enums\BacktestCashCallSourceEnum;
 use App\Enums\BacktestStatusEnum;
 use App\Jobs\RunBacktestJob;
+use App\Models\AdminProcessRun;
 use App\Models\Backtest;
 use App\Models\BacktestNseInstrumentPrice;
 use App\Models\NseIndex;
@@ -157,6 +159,22 @@ it('queues the source without market reads and captures one end date for the cha
         ->and($source->refresh()->status)->toBe(BacktestStatusEnum::Completed)
         ->and($dependent->refresh()->progress)->toBe(0);
     $job->assertHasChain([new RunBacktestJob($dependent, $dates[49])]);
+});
+
+it('keeps a source and its dependent on the same completed session when the update finishes between jobs', function () {
+    [$source, $dependent, $dates] = navSourceScenario();
+    $run = AdminProcessRun::factory()->create(['process_date' => $dates[49], 'status' => AdminProcessRunStatusEnum::InProgress]);
+    Event::listen('eloquent.updated: '.Backtest::class, function (Backtest $updated) use ($source, $run): void {
+        if ($updated->is($source) && $updated->status === BacktestStatusEnum::Completed) {
+            $run->update(['status' => AdminProcessRunStatusEnum::Completed]);
+        }
+    });
+
+    app(StartBacktestRunAction::class)->execute($dependent);
+
+    expect($run->refresh()->status)->toBe(AdminProcessRunStatusEnum::Completed)
+        ->and($source->dailySnapshots()->max('date'))->toBe($dates[48])
+        ->and($dependent->dailySnapshots()->max('date'))->toBe($dates[48]);
 });
 
 it('bounds both calendars by the dependent period without editing the source settings', function () {

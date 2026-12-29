@@ -2,6 +2,7 @@
 
 namespace App\Actions\Backtest;
 
+use App\Models\AdminProcessRun;
 use App\Models\Backtest;
 use App\Models\NseIndex;
 use Illuminate\Support\Collection;
@@ -22,6 +23,7 @@ class LoadBenchmarkSeriesAction
 
         $indexData = NseIndex::query()
             ->where('slug', $slug)
+            ->whereNotIn('date', AdminProcessRun::unfinishedDates())
             ->whereBetween('date', [
                 $firstSnapshot->date->format('Y-m-d'),
                 $lastSnapshot->date->format('Y-m-d'),

@@ -2,6 +2,7 @@
 
 namespace App\Actions;
 
+use App\Models\AdminProcessRun;
 use App\Models\BacktestNseInstrumentPrice;
 use App\Models\Screen;
 use Illuminate\Validation\ValidationException;
@@ -27,6 +28,7 @@ class AnalyzeRebalancePortfolioAction
 
         if ($screen->apply_historical_date && ! BacktestNseInstrumentPrice::query()
             ->where('is_nifty_allcap', true)
+            ->whereNotIn('date', AdminProcessRun::unfinishedDates())
             ->where('date', '<=', $screen->historical_date)
             ->exists()) {
             throw ValidationException::withMessages(['screen_id' => 'No market data is available for this screen’s historical date.']);

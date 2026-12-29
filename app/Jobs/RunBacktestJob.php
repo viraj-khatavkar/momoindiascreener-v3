@@ -57,11 +57,7 @@ class RunBacktestJob implements ShouldQueue
                 $this->backtest->summaryMetrics()->delete();
             });
 
-            if ($this->throughDate === null) {
-                $runAction->execute($this->backtest);
-            } else {
-                $runAction->execute($this->backtest, $this->throughDate);
-            }
+            $runAction->execute($this->backtest, $this->throughDate);
             $metricsAction->execute($this->backtest);
             $this->backtest->update(['progress' => 98]);
             $storeAllocation->execute($this->backtest);
@@ -99,7 +95,7 @@ class RunBacktestJob implements ShouldQueue
         }
 
         if ($this->throughDate === null) {
-            $runAction->validateDataAvailability($this->backtest);
+            $this->throughDate = $runAction->validateDataAvailability($this->backtest);
         } else {
             $runAction->validateDataAvailability($this->backtest, $this->throughDate);
         }

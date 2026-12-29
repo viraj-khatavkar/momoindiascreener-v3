@@ -3,11 +3,11 @@
 namespace App\Http\Controllers;
 
 use App\Actions\AnalyzeRebalancePortfolioAction;
+use App\Actions\Backtest\BacktestTradingCalendarAction;
 use App\Actions\MatchPortfolioSymbolsAction;
 use App\Actions\ReadPortfolioCsvAction;
 use App\Http\Requests\AnalyzeRebalancePortfolioRequest;
 use App\Http\Requests\UploadRebalancePortfolioRequest;
-use App\Models\BacktestNseInstrumentPrice;
 use App\Models\Screen;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -16,12 +16,12 @@ use Inertia\Response;
 
 class RebalanceTrackerController extends Controller
 {
-    public function index(Request $request): Response
+    public function index(Request $request, BacktestTradingCalendarAction $tradingCalendar): Response
     {
         return inertia('RebalanceTracker/Index', [
             'screens' => $request->user()->screens()->orderBy('name')->orderBy('id')
                 ->get(['id', 'name', 'apply_historical_date', 'historical_date']),
-            'latestDate' => BacktestNseInstrumentPrice::query()->max('date'),
+            'latestDate' => $tradingCalendar->latestDates()->first(),
             'portfolio' => $request->session()->get('rebalance.portfolio'),
             'analysis' => $request->session()->get('rebalance.analysis'),
             'trackerRoutes' => [

@@ -1,7 +1,9 @@
 <?php
 
 use App\Actions\ReadPortfolioCsvAction;
+use App\Enums\AdminProcessRunStatusEnum;
 use App\Enums\NseIndexEnum;
+use App\Models\AdminProcessRun;
 use App\Models\BacktestNseInstrument;
 use App\Models\Screen;
 use App\Models\User;
@@ -55,6 +57,50 @@ it('shows an empty tracker without screens or market data', function () {
     $this->actingAs($this->user)->get(route('rebalance-tracker.index'))
         ->assertSuccessful()
         ->assertInertia(fn (Assert $page) => $page->has('screens', 0)->where('latestDate', null));
+});
+
+it('uses completed prices for the tracker date, portfolio uploads and recommendations', function () {
+    $screen = Screen::factory()->for($this->user)->create();
+    createScreenResultRow('HELD', 'Held', '2026-07-31');
+    createScreenResultRow('NEW', 'New', '2026-08-03');
+    $run = AdminProcessRun::factory()->create(['process_date' => '2026-08-03', 'status' => AdminProcessRunStatusEnum::InProgress]);
+    $csv = UploadedFile::fake()->createWithContent('portfolio.csv', "symbol\nHELD\nNEW\n");
+
+    $this->actingAs($this->user)->get(route('rebalance-tracker.index'))
+        ->assertInertia(fn (Assert $page) => $page->where('latestDate', '2026-07-31'));
+    $this->post(route('rebalance-tracker.upload'), ['csv' => $csv])
+        ->assertSessionHas('rebalance.portfolio.matched', ['HELD'])
+        ->assertSessionHas('rebalance.portfolio.unmatched', ['NEW'])
+        ->assertSessionHas('rebalance.portfolio.date', '2026-07-31');
+
+    createScreenResultRow('HELD', 'Held', '2026-08-03', ['sharpe_return_one_year' => 1]);
+    $payload = ['screen_id' => $screen->id, 'symbols' => ['HELD'], 'worst_rank_held' => 1];
+    $this->post(route('rebalance-tracker.analyze'), $payload)->assertSessionHasNoErrors()
+        ->assertSessionHas('rebalance.analysis.date', '2026-07-31')
+        ->assertSessionHas('rebalance.analysis.holds', ['HELD'])
+        ->assertSessionHas('rebalance.analysis.sells', [])
+        ->assertSessionHas('rebalance.analysis.buys', []);
+
+    $run->update(['status' => AdminProcessRunStatusEnum::Completed]);
+    $this->post(route('rebalance-tracker.analyze'), $payload)->assertSessionHasNoErrors()
+        ->assertSessionHas('rebalance.analysis.date', '2026-08-03')
+        ->assertSessionHas('rebalance.analysis.sells', ['HELD'])
+        ->assertSessionHas('rebalance.analysis.buys', ['NEW']);
+});
+
+it('ranks a current ETF screen on the same completed price date used to match holdings', function () {
+    $screen = Screen::factory()->for($this->user)->create(['index' => NseIndexEnum::NIFTY_ETF]);
+    $etf = ['is_etf' => true, 'is_nifty_allcap' => false, 'marketcap' => null];
+    createScreenResultRow('STOCK', 'Stock', '2026-07-30');
+    createScreenResultRow('GOLD', 'Gold ETF', '2026-07-31', $etf);
+    createScreenResultRow('STOCK', 'Stock', '2026-08-03');
+    AdminProcessRun::factory()->create(['process_date' => '2026-08-03']);
+
+    $this->actingAs($this->user)->post(route('rebalance-tracker.analyze'), [
+        'screen_id' => $screen->id, 'symbols' => ['GOLD'], 'worst_rank_held' => 1,
+    ])->assertSessionHasNoErrors()
+        ->assertSessionHas('rebalance.analysis.date', '2026-07-31')
+        ->assertSessionHas('rebalance.analysis.holds', ['GOLD']);
 });
 
 it('normalizes CSV symbols and reports duplicates and missing latest prices', function () {
@@ -206,6 +252,8 @@ it('honors historical screen settings and reports the resolved trading date', fu
     ]);
     createScreenResultRow('AAA', 'Alpha', '2026-07-24', ['sharpe_return_one_year' => 10]);
     createScreenResultRow('BBB', 'Beta', '2026-07-24', ['sharpe_return_one_year' => 20]);
+    createScreenResultRow('AAA', 'Alpha', '2026-07-25');
+    AdminProcessRun::factory()->create(['process_date' => '2026-07-25', 'status' => AdminProcessRunStatusEnum::Failed]);
     createScreenResultRow('AAA', 'Alpha', '2026-07-31', ['sharpe_return_one_year' => 20]);
     createScreenResultRow('BBB', 'Beta', '2026-07-31', ['sharpe_return_one_year' => 10]);
     $columns = $screen->columns;

@@ -229,7 +229,8 @@ class RunBacktestAction
         $backtest->update(['progress' => 95]);
     }
 
-    public function validateDataAvailability(Backtest $backtest, ?string $throughDate = null, bool $validateSourceNav = true): void
+    /** Return the last validated session so a new daily publication cannot extend this run. */
+    public function validateDataAvailability(Backtest $backtest, ?string $throughDate = null, bool $validateSourceNav = true): string
     {
         $throughDate = $backtest->throughDate($throughDate);
         $this->startDates->validate($backtest);
@@ -248,18 +249,21 @@ class RunBacktestAction
             ]);
         }
 
+        $lastDate = $dates->first();
         if ($dates->count() > FindAssumedDelistingExitsAction::MISSING_TRADING_DAYS) {
-            $this->findAssumedDelistingExits->assertReadyThrough($dates->first());
+            $this->findAssumedDelistingExits->assertReadyThrough($lastDate);
         }
 
         if ($backtest->cash_call->usesIndexDma() && (! $backtest->usesBacktestNav() || $validateSourceNav)) {
-            $tradingDates = $this->loadTradingDates($backtest, $throughDate);
+            $tradingDates = $this->loadTradingDates($backtest, $lastDate);
             if ($backtest->usesBacktestNav()) {
                 $this->navSource->load($backtest, $tradingDates);
             } else {
                 $this->indexDataLoader->execute($backtest, $tradingDates);
             }
         }
+
+        return $lastDate;
     }
 
     private function validateFnoMembership(Backtest $backtest, ?string $throughDate): void
@@ -268,7 +272,7 @@ class RunBacktestAction
             return;
         }
         $startDate = $backtest->start_date?->toDateString() ?? self::DEFAULT_START_DATE;
-        $expected = $this->tradingCalendar->priceDates($startDate, $throughDate)
+        $expected = $this->tradingCalendar->completedPriceDates($startDate, $throughDate)
             ->whereNotIn('date', NseIndexEnum::FNO_IGNORED_DATES)->orderBy('date')->pluck('date');
         $imported = $this->tradingCalendar->query(NseIndexEnum::NIFTY_FNO, $startDate, $throughDate)->pluck('date');
         $missing = $expected->diff($imported);

@@ -12,7 +12,6 @@ use App\Enums\ScreenResultColumnEnum;
 use App\Enums\ScreenSortByOptionEnum;
 use App\Http\Requests\UpdateScreenRequest;
 use App\Http\Resources\BacktestNseInstrumentPriceResource;
-use App\Models\BacktestNseInstrumentPrice;
 use App\Models\Screen;
 use Illuminate\Http\Request;
 
@@ -51,10 +50,8 @@ class ScreensController extends Controller
             abort(404);
         }
 
-        $date = $this->getLatestDate();
-
         $results = BacktestNseInstrumentPriceResource::collection(
-            $applyScreenFiltersAction->execute($screen, $date)
+            $applyScreenFiltersAction->execute($screen)
         );
 
         $columns = collect($screen->columns)->map(function ($column) {
@@ -87,7 +84,7 @@ class ScreensController extends Controller
         }
 
         $results = $request->query('tab') === 'rules' ? null : BacktestNseInstrumentPriceResource::collection(
-            $applyScreenFiltersAction->execute($screen, $this->getLatestDate())
+            $applyScreenFiltersAction->execute($screen)
         );
 
         $columns = collect($screen->columns)->map(function ($column) {
@@ -155,15 +152,5 @@ class ScreensController extends Controller
         $screen->delete();
 
         return redirect()->to('/screens')->with('success', 'Screen deleted successfully');
-    }
-
-    protected function getLatestDate()
-    {
-        return BacktestNseInstrumentPrice::query()
-            ->where('is_nifty_allcap', true)
-            ->orderBy('date', 'desc')
-            ->limit(1)
-            ->first()
-            ->date;
     }
 }

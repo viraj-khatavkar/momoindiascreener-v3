@@ -1,9 +1,12 @@
 <?php
 
+use App\Actions\Backtest\LoadBenchmarkSeriesAction;
 use App\Actions\Backtest\RunBacktestAction;
 use App\Actions\Backtest\StartBacktestRunAction;
+use App\Enums\AdminProcessRunStatusEnum;
 use App\Enums\BacktestStatusEnum;
 use App\Jobs\RunBacktestJob;
+use App\Models\AdminProcessRun;
 use App\Models\Backtest;
 use App\Models\NseIndex;
 use App\Models\User;
@@ -168,6 +171,21 @@ it('does not require index quotes for cash modes that do not use an index', func
     expect($backtest->refresh()->status)->toBe(BacktestStatusEnum::Completed)
         ->and($backtest->trades()->count())->toBeGreaterThan(0);
 })->with(['no_cash_call', 'cash_call_if_not_enough_stocks']);
+
+it('excludes unfinished index closes from DMA warmup and simulation', function () {
+    $backtest = cashIndexBacktest();
+    cashIndexQuote(Carbon::parse('2024-01-08')->subWeekdays(20)->toDateString());
+    foreach (['2024-01-05', '2024-01-10'] as $date) {
+        NseIndex::query()->where('date', $date)->update(['close' => 0]);
+        AdminProcessRun::factory()->create(['process_date' => $date, 'status' => AdminProcessRunStatusEnum::InProgress]);
+    }
+
+    app(StartBacktestRunAction::class)->execute($backtest);
+
+    $dates = ['2024-01-08', '2024-01-09', '2024-01-15', '2024-01-16'];
+    expect($backtest->dailySnapshots()->orderBy('date')->toBase()->pluck('date')->all())->toBe($dates)
+        ->and(app(LoadBenchmarkSeriesAction::class)->execute($backtest, 'nifty-50')->pluck('date')->all())->toBe($dates);
+});
 
 it('does not read index observations beyond the captured data end date', function () {
     $backtest = cashIndexBacktest();

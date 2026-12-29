@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Enums\AdminProcessRunStatusEnum;
 use Database\Factories\AdminProcessRunFactory;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -31,6 +32,12 @@ class AdminProcessRun extends Model
             'started_at' => 'datetime',
             'completed_at' => 'datetime',
         ];
+    }
+
+    /** @return Builder<static> Dates to exclude, leaving history without a process record available. */
+    public static function unfinishedDates(): Builder
+    {
+        return static::query()->select('process_date')->where('status', '!=', AdminProcessRunStatusEnum::Completed);
     }
 
     public function user(): BelongsTo

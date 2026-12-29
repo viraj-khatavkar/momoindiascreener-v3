@@ -11,6 +11,7 @@ use App\Enums\AdminProcessStepStatusEnum;
 use App\Enums\ApplyFiltersOnOptionEnum;
 use App\Enums\NseIndexEnum;
 use App\Models\AdminProcessOutputChunk;
+use App\Models\AdminProcessRun;
 use App\Models\Backtest;
 use App\Models\BacktestNseIndexConstituent;
 use App\Models\MarketHeartbeat;
@@ -240,6 +241,10 @@ it('allows F&O backtests across the excluded special session but still rejects o
         ->toBe(['2024-03-01', '2024-03-04']);
 
     createBacktestPriceRow('MEMBER', '2024-03-05');
+    $run = AdminProcessRun::factory()->create(['process_date' => '2024-03-05', 'status' => AdminProcessRunStatusEnum::InProgress]);
+    $action->validateDataAvailability($backtest);
+
+    $run->update(['status' => AdminProcessRunStatusEnum::Completed]);
     expect(fn () => $action->validateDataAvailability($backtest))->toThrow(ValidationException::class, '2024-03-05');
 });
 

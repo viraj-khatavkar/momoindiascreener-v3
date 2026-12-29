@@ -1,7 +1,28 @@
 <?php
 
 use App\Actions\Backtest\BacktestTradingCalendarAction;
+use App\Enums\AdminProcessRunStatusEnum;
 use App\Enums\NseIndexEnum;
+use App\Models\AdminProcessRun;
+
+it('excludes unfinished sessions from full and recent calendars while retaining legacy prices', function () {
+    $calendar = app(BacktestTradingCalendarAction::class);
+    $index = NseIndexEnum::NIFTY_50;
+    createBacktestPriceRow('A', '2024-01-02', ['is_nifty_50' => true]);
+    foreach ([
+        '2024-01-03' => AdminProcessRunStatusEnum::Failed,
+        '2024-01-04' => AdminProcessRunStatusEnum::Completed,
+        '2024-01-05' => AdminProcessRunStatusEnum::InProgress,
+        '2024-01-08' => AdminProcessRunStatusEnum::Pending,
+    ] as $date => $status) {
+        createBacktestPriceRow('A', $date, ['is_nifty_50' => true]);
+        AdminProcessRun::factory()->create(['process_date' => $date, 'status' => $status]);
+    }
+
+    expect($calendar->query($index)->pluck('date')->all())->toBe(['2024-01-02', '2024-01-04'])
+        ->and($calendar->latestDates($index, limit: 3)->all())->toBe(['2024-01-04', '2024-01-02'])
+        ->and($calendar->latestDates($index, throughDate: '2024-01-03')->all())->toBe(['2024-01-02']);
+});
 
 it('keeps the exact historical universe calendar including zero quotes', function (NseIndexEnum $index) {
     $membership = [$index->isIndexFieldName() => true];

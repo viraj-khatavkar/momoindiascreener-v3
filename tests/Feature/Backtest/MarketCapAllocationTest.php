@@ -476,7 +476,7 @@ it('saves allocation before a new backtest job is marked complete', function () 
     $backtest = Backtest::factory()->create(['status' => BacktestStatusEnum::Running]);
     seedAllocationCoverage('2017-07-31');
     $runAction = $this->mock(RunBacktestAction::class);
-    $runAction->shouldReceive('validateDataAvailability')->once()->with($backtest);
+    $runAction->shouldReceive('validateDataAvailability')->once()->with($backtest)->andReturn('2017-07-31');
     $runAction->shouldReceive('execute')->once()->andReturnUsing(function (Backtest $running): void {
         seedAllocationSnapshot($running, '2017-07-31', cash: 1000);
     });

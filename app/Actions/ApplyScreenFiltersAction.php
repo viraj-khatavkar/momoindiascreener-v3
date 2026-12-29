@@ -2,6 +2,7 @@
 
 namespace App\Actions;
 
+use App\Actions\Backtest\BacktestTradingCalendarAction;
 use App\Enums\ApplyFiltersOnOptionEnum;
 use App\Enums\NseIndexEnum;
 use App\Models\BacktestNseInstrumentPrice;
@@ -20,23 +21,26 @@ class ApplyScreenFiltersAction
     public function __construct(
         private RankInstrumentsAction $rankInstruments,
         private SelectUniqueEtfsAction $uniqueEtfs,
+        private BacktestTradingCalendarAction $tradingCalendar,
     ) {}
 
     /**
      * @return Collection<int, BacktestNseInstrumentPrice>
      */
-    public function execute(Screen $screen, CarbonInterface|string $date, bool $all = false): Collection
+    public function execute(Screen $screen, CarbonInterface|string|null $date = null, bool $all = false): Collection
     {
-        $this->valuationFilterWarnings = [];
+        // The tracker supplies its holdings date, which may be an ETF-only session.
+        $useAllcapCalendar = $date === null || $screen->apply_historical_date;
+        $throughDate = $screen->apply_historical_date ? $screen->historical_date : $date;
+        $date = $this->tradingCalendar->latestDates(
+            $useAllcapCalendar ? NseIndexEnum::NIFTY_ALLCAP : null,
+            throughDate: $throughDate instanceof CarbonInterface ? $throughDate->toDateString() : $throughDate,
+        )->first();
 
-        if ($screen->apply_historical_date) {
-            $date = BacktestNseInstrumentPrice::query()
-                ->where('is_nifty_allcap', true)
-                ->where('date', '<=', $screen->historical_date)
-                ->orderBy('date', 'desc')
-                ->limit(1)
-                ->first()
-                ->date;
+        if ($date === null) {
+            $this->valuationFilterWarnings = ['No completed market data is available for this screen.'];
+
+            return collect();
         }
 
         return $this->filterOnDate($screen, $date, $all);
