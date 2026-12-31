@@ -35,7 +35,7 @@ class AuthController extends Controller
 
         $credentials = $request->only('email', 'password');
 
-        if (Auth::attempt($credentials, $request->has('remember_me'))) {
+        if (Auth::attempt($credentials, $request->boolean('remember_me'))) {
             $request->session()->regenerate();
 
             return redirect()->intended('/');

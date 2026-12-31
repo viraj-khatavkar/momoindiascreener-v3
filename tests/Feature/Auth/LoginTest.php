@@ -1,6 +1,7 @@
 <?php
 
 use App\Models\User;
+use Illuminate\Support\Facades\Auth;
 
 it('shows the login page', function () {
     $this->get('/login')
@@ -34,29 +35,58 @@ it('shows error for invalid credentials', function () {
     $this->assertGuest();
 });
 
-it('logs in a user with valid credentials', function () {
+it('logs in without a persistent cookie when remember me is off', function (array $options) {
     $user = User::factory()->create();
 
     $this->post('/login', [
         'email' => $user->email,
         'password' => 'password',
+        ...$options,
     ])
-        ->assertRedirect('/');
+        ->assertRedirect('/')
+        ->assertCookieMissing(Auth::getRecallerName());
 
-    $this->assertAuthenticated();
-});
+    $this->assertAuthenticatedAs($user);
+})->with([
+    'unchecked checkbox' => [[]],
+    'explicit false' => [['remember_me' => false]],
+    'zero' => [['remember_me' => '0']],
+]);
 
-it('logs in a user with remember me', function () {
-    $user = User::factory()->create();
+it('restores a remembered login after the idle session expires', function () {
+    $this->freezeSecond();
+    $user = User::factory()->create(['remember_token' => null]);
+    $cookie = Auth::getRecallerName();
 
-    $this->post('/login', [
+    $login = $this->post('/login', [
         'email' => $user->email,
         'password' => 'password',
-        'remember_me' => true,
+        'remember_me' => '1',
     ])
-        ->assertRedirect('/');
+        ->assertRedirect('/')
+        ->assertCookie($cookie);
 
-    $this->assertAuthenticated();
+    $remember = $login->getCookie($cookie);
+    expect($remember->getExpiresTime())->toBe(now()->addDays(30)->timestamp);
+
+    $this->travel(config('session.lifetime') + 1)->minutes();
+    $this->flushSession();
+    Auth::forgetGuards();
+
+    $this->withCookie($cookie, $remember->getValue())
+        ->get('/profile')
+        ->assertOk();
+
+    $this->assertAuthenticatedAs($user);
+    expect(Auth::viaRemember())->toBeTrue();
+
+    $this->get('/logout')->assertCookieExpired($cookie);
+    $this->assertGuest();
+
+    Auth::forgetGuards();
+    $this->withCookie($cookie, $remember->getValue())
+        ->get('/profile')
+        ->assertRedirectToRoute('login');
 });
 
 it('logs out an authenticated user', function () {
