@@ -29,6 +29,9 @@
                 <span class="rounded-md bg-gray-100 px-2 py-0.5 text-xs text-gray-700">
                     {{ backtest.max_stocks_to_hold }} stocks
                 </span>
+                <span v-if="backtest.max_stock_weight != null" class="rounded-md bg-gray-100 px-2 py-0.5 text-xs text-gray-700">
+                    Max {{ Number(backtest.max_stock_weight) }}% per stock at rebalance
+                </span>
                 <span class="rounded-md bg-gray-100 px-2 py-0.5 text-xs text-gray-700">
                     {{ rebalanceDescription(backtest.rebalance_frequency, backtest.rebalance_day, backtest.rebalance_month) }}
                 </span>

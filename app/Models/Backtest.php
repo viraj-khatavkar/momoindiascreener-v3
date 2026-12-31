@@ -25,6 +25,7 @@ class Backtest extends Model
     use HasFactory;
 
     protected $attributes = [
+        'max_stock_weight' => null,
         'end_date' => null,
         'apply_worst_rank_held' => true,
         'filter_scopes' => null,
@@ -46,6 +47,7 @@ class Backtest extends Model
     protected function casts(): array
     {
         return [
+            'max_stock_weight' => 'decimal:2',
             'end_date' => 'date:Y-m-d',
             'apply_worst_rank_held' => 'boolean',
             'filter_scopes' => 'array',

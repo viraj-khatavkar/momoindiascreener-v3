@@ -84,6 +84,7 @@ class RunBacktestAction
         private BacktestRebalanceDatesAction $rebalanceSchedule,
         private BacktestStartDateAction $startDates,
         private SelectUniqueEtfsAction $uniqueEtfs,
+        private PlanCappedRebalanceAction $planCappedRebalance,
     ) {}
 
     public function execute(Backtest $backtest, ?string $throughDate = null): void
@@ -501,14 +502,9 @@ class RunBacktestAction
             ->filter(fn (BacktestNseInstrumentPrice $stock): bool => ! $this->isAssumedDelistingEntryBlocked($stock->symbol, $executionDateStr))
             ->filter(fn (BacktestNseInstrumentPrice $stock): bool => $this->hasWeightingData($backtest, $stock));
 
-        if ($cashCall === BacktestCashCallEnum::NoCashCall && $eligibleStocks->isEmpty()) {
-            if ($backtest->weightage->rebalancesHoldings()) {
-                $this->rebalanceWeights($backtest, $date, $rankedBySymbol, collect(), $filterDate, $blockedAdds);
-            } else {
-                $this->topUpHeldStocks($backtest, $date, $this->cash, $blockedAdds);
-            }
-
-            return;
+        $keepAll = $cashCall === BacktestCashCallEnum::NoCashCall && $eligibleStocks->isEmpty();
+        if ($keepAll) {
+            $symbolsToSell = [];
         }
 
         // Execute full sells first
@@ -519,6 +515,9 @@ class RunBacktestAction
         if ($onlyExits) {
             if ($cashCall->allocatesToGold()) {
                 $this->buyGold($backtest, $date, $filterDate, $this->cash, $this->cashSignalName.' below '.$this->dmaPeriod.' DMA - allocating exits to gold', $blockedBuySymbols);
+            }
+            if ($backtest->max_stock_weight !== null) {
+                $this->rebalanceWithCap($backtest, $date, collect(), collect());
             }
 
             return;
@@ -531,14 +530,75 @@ class RunBacktestAction
             ->filter(fn ($stock) => ! isset($this->holdings[$stock->symbol])))
             ->take(max($remainingSlots, 0));
 
-        if ($backtest->weightage->rebalancesHoldings()) {
-            $this->rebalanceWeights($backtest, $date, $rankedBySymbol, $buyCandidates, $filterDate, $blockedAdds);
+        $weightedStocks = $backtest->weightage->rebalancesHoldings()
+            ? $this->weightingStocks($backtest, $date, $rankedBySymbol, $buyCandidates, $filterDate)
+            : null;
+        if ($backtest->max_stock_weight !== null) {
+            $this->rebalanceWithCap($backtest, $date, $eligibleStocks, $buyCandidates, $weightedStocks);
+
+            return;
+        }
+
+        if ($weightedStocks !== null) {
+            $this->rebalanceWeights($backtest, $date, $weightedStocks, $blockedAdds);
+            if ($keepAll) {
+                return;
+            }
         } else {
             $this->equalWeightBuy($backtest, $date, $buyCandidates);
         }
 
         if ($cashCall === BacktestCashCallEnum::NoCashCall && ! $backtest->weightage->usesRankOrPriceWeights()) {
             $this->topUpHeldStocks($backtest, $date, $this->cash, $blockedAdds);
+        }
+    }
+
+    private function rebalanceWithCap(Backtest $backtest, Carbon $date, Collection $eligible, Collection $entries, ?Collection $weightedStocks = null): void
+    {
+        $totalValue = $this->calculatePortfolioValue() + $this->cash;
+        $limit = $totalValue * (float) $backtest->max_stock_weight / 100;
+        $buyable = $eligible->toBase()->keyBy('symbol');
+        $positions = [];
+        foreach ($this->holdings as $symbol => $holding) {
+            if ($this->isDefensiveGold($symbol) || isset($this->circuitSymbols[$symbol]) || $holding['last_price_date'] !== $date->toDateString()) {
+                continue;
+            }
+
+            $positions[$symbol] = [
+                'price' => $holding['last_known_price'],
+                'quantity' => $holding['quantity'],
+                'canBuy' => $buyable->has($symbol),
+            ];
+        }
+        foreach ($entries as $stock) {
+            $positions[$stock->symbol] = ['price' => (float) $stock->close_adjusted, 'quantity' => 0, 'canBuy' => true];
+        }
+
+        $targets = null;
+        $availableCash = $this->cash;
+        if ($weightedStocks !== null) {
+            $targets = $this->calculateTargetAllocations($backtest, $totalValue, $weightedStocks->only(array_keys($positions)));
+        } elseif ($backtest->cash_call === BacktestCashCallEnum::CashCallIfNotEnoughStocks) {
+            $emptySlots = $backtest->max_stocks_to_hold - count($this->holdings);
+            $availableCash *= $entries->count() / max(1, $emptySlots);
+        }
+
+        $orders = $this->planCappedRebalance->execute($backtest, $totalValue, $availableCash, $positions, $targets);
+        foreach ($orders as $symbol => $quantity) {
+            if ($quantity < 0) {
+                $reason = 'Weight rebalance adjustment';
+                if ($positions[$symbol]['price'] * $positions[$symbol]['quantity'] > $limit) {
+                    $reason .= ' - maximum stock weight '.$backtest->max_stock_weight.'%';
+                }
+                $this->executeSell($backtest, $date, $symbol, -$quantity, $reason);
+            }
+        }
+
+        foreach ($buyable->only(array_keys($orders)) as $symbol => $stock) {
+            if ($orders[$symbol] > 0) {
+                $reason = isset($this->holdings[$symbol]) ? 'Weight rebalance adjustment' : 'New entry';
+                $this->executeBuy($backtest, $date, $stock, $this->cash, $reason, plannedQuantity: $orders[$symbol]);
+            }
         }
     }
 
@@ -942,11 +1002,8 @@ class RunBacktestAction
         }
     }
 
-    private function rebalanceWeights(Backtest $backtest, Carbon $date, Collection $rankedBySymbol, Collection $buyCandidates, string $decisionDate, array $blockedAdds): void
+    private function weightingStocks(Backtest $backtest, Carbon $date, Collection $rankedBySymbol, Collection $buyCandidates, string $decisionDate): Collection
     {
-        $portfolioValue = $this->calculatePortfolioValue();
-        $totalValue = $portfolioValue + $this->cash;
-
         $unrankedHeldStocks = collect();
 
         if (in_array($backtest->weightage, [BacktestWeightageEnum::EqualWeightRebalanced, BacktestWeightageEnum::InverseVolatility, BacktestWeightageEnum::PriceWeighted], true)) {
@@ -985,11 +1042,17 @@ class RunBacktestAction
             $allTargetStocks->put($stock->symbol, $stock);
         }
 
+        return $allTargetStocks;
+    }
+
+    private function rebalanceWeights(Backtest $backtest, Carbon $date, Collection $allTargetStocks, array $blockedAdds): void
+    {
         if ($allTargetStocks->isEmpty()) {
             return;
         }
 
         // Calculate target per stock
+        $totalValue = $this->calculatePortfolioValue() + $this->cash;
         $targets = $this->calculateTargetAllocations($backtest, $totalValue, $allTargetStocks);
 
         $cashReserve = 0.0;
@@ -1439,7 +1502,7 @@ class RunBacktestAction
         }
     }
 
-    private function executeBuy(Backtest $backtest, Carbon $date, BacktestNseInstrumentPrice $stock, float $budget, string $reason, bool $defensiveGold = false): void
+    private function executeBuy(Backtest $backtest, Carbon $date, BacktestNseInstrumentPrice $stock, float $budget, string $reason, bool $defensiveGold = false, ?int $plannedQuantity = null): void
     {
         if ($budget <= 0 || $this->cash <= 0) {
             return;
@@ -1460,7 +1523,7 @@ class RunBacktestAction
         }
 
         $maxGross = $budget / (1 + $this->buyCostRate);
-        $quantity = (int) floor($maxGross / $buyPrice);
+        $quantity = $plannedQuantity ?? (int) floor($maxGross / $buyPrice);
 
         if ($quantity <= 0) {
             return;

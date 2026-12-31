@@ -54,10 +54,38 @@
                         :options="weightageOptions"
                         :error="form.errors.weightage"
                     />
-                    <p v-if="form.weightage === 'rank_weighted'" class="mt-1 text-xs text-gray-500">Weight is proportional to 1 / rank on the decision date. Ranks 1, 2, and 3 receive about 54.5%, 27.3%, and 18.2%.</p>
-                    <p v-else-if="form.weightage === 'price_weighted'" class="mt-1 text-xs text-gray-500">Weight is proportional to the unadjusted close on the decision date. Stocks priced at ₹1,000 and ₹100 receive about 90.91% and 9.09%.</p>
+                    <p v-if="form.weightage === 'rank_weighted'" class="mt-1 text-xs text-gray-500">Weight is proportional to 1 / rank on the decision date. Before any cap, ranks 1, 2, and 3 receive about 54.5%, 27.3%, and 18.2%.</p>
+                    <p v-else-if="form.weightage === 'price_weighted'" class="mt-1 text-xs text-gray-500">Weight is proportional to the unadjusted close on the decision date. Before any cap, stocks priced at ₹1,000 and ₹100 receive about 90.91% and 9.09%.</p>
                     <p v-if="form.weightage !== 'equal_weight'" class="mt-1 text-xs text-gray-500">At each rebalance, add or sell shares to restore target weights. Cash rules, trade restrictions, and whole shares can limit the adjustment. Replacement purchases select stocks not already held.</p>
-                    <p v-if="form.weightage === 'rank_weighted' || form.weightage === 'price_weighted'" class="mt-1 text-xs text-gray-500">A retained holding without a valid {{ form.weightage === 'rank_weighted' ? 'rank' : 'price' }} keeps its shares. The remaining capital follows the selected weights.</p>
+                    <p v-if="form.weightage === 'rank_weighted' || form.weightage === 'price_weighted'" class="mt-1 text-xs text-gray-500">A retained holding without a valid {{ form.weightage === 'rank_weighted' ? 'rank' : 'price' }} keeps its shares{{ applyMaxStockWeight ? ' up to the limit' : '' }}. The remaining capital follows the selected weights.</p>
+                </div>
+                <div>
+                    <TextInput
+                        v-model="maxStockWeight"
+                        type="number"
+                        label="Maximum Weight per Stock (%)"
+                        name="max_stock_weight"
+                        placeholder="No limit"
+                        :disabled="!applyMaxStockWeight"
+                        :error="form.errors.max_stock_weight"
+                        @update:model-value="form.clearErrors('max_stock_weight')"
+                    />
+                    <label class="mt-2 flex cursor-pointer items-center gap-2 text-sm text-gray-700">
+                        <input v-model="applyMaxStockWeight" type="checkbox" name="apply_max_stock_weight" class="size-4 accent-purple-600" />
+                        Limit weight at each rebalance
+                    </label>
+                    <template v-if="applyMaxStockWeight">
+                        <p class="mt-1 text-xs/5 text-gray-600">
+                            <template v-if="form.weightage === 'equal_weight'">Trim only positions above the limit. Split the excess equally among eligible stocks.</template>
+                            <template v-else>Redistribute excess among eligible stocks using the selected weights.</template>
+                            Unallocated funds stay in cash. Weights can exceed the limit between rebalances or when trades are blocked.
+                            <template v-if="form.cash_call.includes('allocate_to_gold')">The limit excludes defensive gold.</template>
+                        </p>
+                        <p v-if="stockLimitPreview" role="status" class="mt-2 rounded-md bg-amber-50 px-3 py-2 text-xs/5 text-amber-900">
+                            With a {{ form.max_stocks_to_hold }}-stock portfolio and a {{ Number(maxStockWeight) }}% cap, you can invest
+                            up to <strong>{{ stockLimitPreview.invested }}%</strong> in stocks. At least {{ stockLimitPreview.cash }}% stays in cash.
+                        </p>
+                    </template>
                 </div>
                 <div>
                     <label class="block text-sm/6 font-medium text-gray-900">Initial Capital</label>
@@ -1100,7 +1128,7 @@
 import { Disclosure, DisclosureButton, DisclosurePanel } from '@headlessui/vue';
 import { ChevronDownIcon } from '@heroicons/vue/20/solid';
 import type { InertiaForm } from '@inertiajs/vue3';
-import { computed, nextTick, reactive, ref, watch } from 'vue';
+import { computed, nextTick, reactive, ref, toRef, watch } from 'vue';
 import BacktestFilterScope from './BacktestFilterScope.vue';
 import TextInput from '@/Components/Form/TextInput.vue';
 import SelectInput from '@/Components/Form/SelectInput.vue';
@@ -1141,6 +1169,21 @@ defineEmits<{
 const useLatestDate = computed({
     get: () => props.form.end_date === null,
     set: (latest: boolean) => { props.form.end_date = latest ? null : ''; },
+});
+const maxStockWeight = toRef(props.form, 'max_stock_weight');
+const applyMaxStockWeight = computed({
+    get: () => maxStockWeight.value !== null,
+    set: (enabled: boolean) => {
+        maxStockWeight.value = enabled ? 10 : null;
+        props.form.clearErrors('max_stock_weight');
+    },
+});
+const stockLimitPreview = computed(() => {
+    const slots = Number(props.form.max_stocks_to_hold);
+    const invested = Number((slots * Number(maxStockWeight.value)).toFixed(2));
+    return Number.isInteger(slots) && slots > 0 && invested > 0 && invested < 100
+        ? { invested, cash: Number((100 - invested).toFixed(2)) }
+        : null;
 });
 const liquidityMode = computed({
     get: () => props.form.liquidity_top_percent === null ? 'fixed' : 'relative',
@@ -1283,7 +1326,7 @@ const cashCallLabels: Record<string, string> = {
 const cashCallHelp = computed<Record<string, string>>(() => ({
     no_cash_call: 'Keep capital in stocks. Use eligible replacements or add to existing stocks. Keep holdings if no replacement is available. Whole-share quantities and trade restrictions can leave unused cash.',
     cash_call_if_not_enough_stocks: props.form.weightage === 'equal_weight'
-        ? 'Divide available cash by the empty stock slots. Buy only eligible new stocks and keep the unused portions in cash. For example, 4 empty slots and 2 entries use half the available cash. Holdings that remain in the portfolio keep their share quantities.'
+        ? 'Divide available cash by the empty stock slots. For example, 4 empty slots and 2 entries use half the available cash. Keep the other half in cash. Existing holdings keep their shares unless the weight limit triggers a redistribution.'
         : 'At each rebalance, keep the portion for unfilled stock slots in cash and apply the selected weights to the invested portion. For example, 8 holdings out of 10 target 80% in stocks and 20% in cash. Actual cash also depends on trade restrictions, charges, and whole shares.',
     full_cash_below_index_dma: 'Sell everything and hold cash while the index trades below its DMA',
     only_exits_below_index_dma: 'While the index is below its DMA, exits still happen but no new stocks are bought',
@@ -1657,6 +1700,7 @@ watch(
 const fieldLabels: Record<string, string> = {
     name: 'Name',
     max_stocks_to_hold: 'Max Stocks to Hold',
+    max_stock_weight: 'Maximum Weight per Stock (%)',
     worst_rank_held: 'Worst Rank Held',
     weightage: 'Weightage',
     apply_hold_above_dma: 'Hold if Above DMA',

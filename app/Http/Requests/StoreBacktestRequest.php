@@ -30,6 +30,10 @@ class StoreBacktestRequest extends FormRequest
             ? $this->input('cash_call_source', BacktestCashCallSourceEnum::Index->value)
             : BacktestCashCallSourceEnum::Index->value;
 
+        if ($this->has('apply_max_stock_weight') && ! $this->boolean('apply_max_stock_weight')) {
+            $this->merge(['max_stock_weight' => null]);
+        }
+
         $this->merge([
             'end_date' => $this->input('end_date', $this->route('backtest')?->throughDate()),
             'apply_marketcap' => $this->input('apply_marketcap', $this->route('backtest')?->apply_marketcap ?? false),
@@ -55,6 +59,9 @@ class StoreBacktestRequest extends FormRequest
             'end_date.required_if' => 'Choose an end date or run until the latest trading date.',
             'liquidity_top_percent.required_if' => 'Enter the percentage of the universe to keep.',
             'liquidity_floor.required_if' => 'Enter the minimum traded value in rupees.',
+            'max_stock_weight.required_if' => 'Enter a maximum weight per stock or turn off the limit.',
+            'max_stock_weight.between' => 'Enter a weight between 0.01% and 100%.',
+            'max_stock_weight.decimal' => 'Use up to two decimal places.',
             'filter_scopes.array' => 'Choose a supported entry or exit filter.',
             'filter_scopes.*.in' => 'Choose Entry, Exit, both or neither.',
         ];
@@ -103,6 +110,7 @@ class StoreBacktestRequest extends FormRequest
             'rebalance_day' => ['required', 'integer', 'min:1', $monthInterval === null ? 'max:5' : 'max:28'],
             'rebalance_month' => [Rule::excludeIf($monthInterval <= 1), 'required', 'integer', 'between:1,12'],
             'weightage' => ['required', Rule::enum(BacktestWeightageEnum::class)],
+            'max_stock_weight' => ['required_if:apply_max_stock_weight,true', 'nullable', 'numeric', 'between:0.01,100', 'decimal:0,2'],
             'cash_call' => ['required', Rule::enum(BacktestCashCallEnum::class)],
             'cash_call_source' => ['required', Rule::enum(BacktestCashCallSourceEnum::class)],
             'cash_call_backtest_id' => [

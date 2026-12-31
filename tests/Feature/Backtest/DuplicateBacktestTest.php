@@ -26,6 +26,7 @@ it('copies all saved settings into an independent pending backtest without copyi
         'created_at' => now()->subMonth(),
         'updated_at' => now()->subDay(),
         'max_stocks_to_hold' => 17,
+        'max_stock_weight' => 7.5,
         'worst_rank_held' => 45,
         'apply_hold_above_dma' => true,
         'hold_above_dma_period' => 100,

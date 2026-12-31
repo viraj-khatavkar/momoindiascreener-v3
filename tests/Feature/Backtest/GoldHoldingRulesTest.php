@@ -48,6 +48,16 @@ function goldRulesIndex(array $closes): void
     }
 }
 
+it('caps ranked gold purchases while keeping defensive rotation independent of stock weights', function (int $close, int $quantity) {
+    goldRulesIndex(['2024-01-01' => $close]);
+    goldRulesQuote('GOLDBEES', '2024-01-01');
+    $backtest = goldRulesBacktest(['cash_call' => 'allocate_to_gold_below_index_dma', 'max_stock_weight' => 10]);
+
+    app(RunBacktestAction::class)->execute($backtest);
+
+    expect($backtest->trades()->where('symbol', 'GOLDBEES')->sole()->quantity)->toBe($quantity);
+})->with(['ranked' => [200, 10], 'defensive' => [50, 100]]);
+
 it('applies ordinary rank exits to GOLDBEES even when a defensive gold cash mode is selected', function (string $mode, bool $nextDay) {
     $dates = ['2024-01-01', '2024-01-02', '2024-01-08', '2024-01-09'];
     goldRulesIndex(array_fill_keys($dates, 200));

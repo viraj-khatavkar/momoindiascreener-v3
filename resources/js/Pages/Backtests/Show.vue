@@ -1269,6 +1269,7 @@ const liquidityHistory = computed(() => props.dailySnapshots.flatMap((snapshot) 
 const form = useForm({
     name: props.backtest.name,
     max_stocks_to_hold: props.backtest.max_stocks_to_hold,
+    max_stock_weight: props.backtest.max_stock_weight ?? null,
     worst_rank_held: props.backtest.worst_rank_held,
     apply_worst_rank_held: props.backtest.apply_worst_rank_held ?? true,
     filter_scopes: props.backtest.filter_scopes ?? null,
@@ -1384,6 +1385,7 @@ const reviewingCompletedRun = computed(() => activeTab.value === 'results' && pr
 function settingsPayload(data: ReturnType<typeof form.data>) {
     return {
         ...data,
+        apply_max_stock_weight: data.max_stock_weight !== null,
         use_latest_date: data.end_date === null,
         use_relative_liquidity: data.liquidity_top_percent !== null,
         use_liquidity_floor: data.liquidity_floor !== null,
@@ -1473,7 +1475,8 @@ const strategySummary = computed(() =>
         props.rebalanceFrequencyOptions.find((option) => String(option.id) === props.backtest.rebalance_frequency)?.name ??
             props.backtest.rebalance_frequency,
         props.weightageOptions.find((option) => String(option.id) === props.backtest.weightage)?.name ?? props.backtest.weightage,
-    ].join(' · '),
+        props.backtest.max_stock_weight != null ? `Max ${Number(props.backtest.max_stock_weight)}% per stock` : null,
+    ].filter(Boolean).join(' · '),
 );
 
 function scrollToSection(id: string): void {

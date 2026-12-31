@@ -311,18 +311,49 @@ it('offers and queues rank and price weighting settings', function (string $weig
     $this->actingAs($user)->get('/backtests/'.$backtest->id)
         ->assertInertia(fn (Assert $page) => $page
             ->has('weightageOptions', 5)
+            ->where('backtest.max_stock_weight', null)
             ->where('weightageOptions.3.id', 'rank_weighted')
             ->where('weightageOptions.4.id', 'price_weighted'));
 
     $this->put('/backtests/'.$backtest->id, validBacktestUpdatePayload($backtest, [
         'weightage' => $weightage,
+        'max_stock_weight' => 7.5,
         'run' => true,
     ]))->assertSessionHasNoErrors();
 
     expect($backtest->refresh()->weightage->value)->toBe($weightage)
         ->and($backtest->settings_changed_at)->not->toBeNull();
-    Queue::assertPushed(RunBacktestJob::class, fn (RunBacktestJob $job): bool => $job->backtest->weightage->value === $weightage);
+    Queue::assertPushed(RunBacktestJob::class, fn (RunBacktestJob $job): bool => $job->backtest->weightage->value === $weightage
+        && $job->backtest->max_stock_weight === '7.50');
 })->with(['rank_weighted', 'price_weighted']);
+
+it('requires a valid percentage when the maximum stock weight is enabled', function (mixed $value) {
+    $user = User::factory()->create(['is_paid' => true]);
+    $backtest = Backtest::factory()->for($user)->create();
+
+    $this->actingAs($user)->put('/backtests/'.$backtest->id, validBacktestUpdatePayload($backtest, [
+        'apply_max_stock_weight' => true, 'max_stock_weight' => $value,
+    ]))->assertSessionHasErrors('max_stock_weight');
+    expect($backtest->refresh()->max_stock_weight)->toBeNull();
+})->with([null, 0, -5, '7.555', '100.01', 'ten']);
+
+it('preserves an omitted cap and clears it only when disabled without altering saved results', function () {
+    $user = User::factory()->create(['is_paid' => true]);
+    $backtest = Backtest::factory()->for($user)->create(['status' => BacktestStatusEnum::Completed, 'max_stock_weight' => 5]);
+    seedBacktestResults($backtest);
+    $this->actingAs($user);
+    $url = '/backtests/'.$backtest->id;
+    $payload = validBacktestUpdatePayload($backtest);
+    unset($payload['max_stock_weight']);
+    $this->put($url, $payload)->assertSessionHasNoErrors();
+    expect($backtest->refresh()->max_stock_weight)->toBe('5.00');
+
+    $this->put($url, [...$payload, 'apply_max_stock_weight' => false, 'max_stock_weight' => 5])->assertSessionHasNoErrors();
+    expect($backtest->refresh()->max_stock_weight)->toBeNull()
+        ->and($backtest->settings_changed_at)->not->toBeNull()
+        ->and($backtest->dailySnapshots()->count())->toBe(1)
+        ->and($backtest->trades()->count())->toBe(1);
+});
 
 it('saves stop loss settings without changing completed results or starting a run', function (string $proceeds) {
     Queue::fake();

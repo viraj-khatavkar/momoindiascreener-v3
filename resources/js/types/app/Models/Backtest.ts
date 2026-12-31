@@ -8,6 +8,7 @@ export interface Backtest {
     status: 'pending' | 'running' | 'completed' | 'failed';
     progress: number;
     max_stocks_to_hold: number;
+    max_stock_weight: number | string | null;
     worst_rank_held: number;
     apply_worst_rank_held: boolean;
     filter_scopes: FilterScopes | null;
